@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { HardDrive, Usb, ChevronDown, ChevronRight, Layers, ExternalLink } from "lucide-react";
+import { HardDrive, ChevronDown, ChevronRight, Layers, ExternalLink, Usb } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
@@ -27,6 +27,8 @@ export type UsbDevice = {
   product?: string;
   vendor?: string;
   id?: string;
+  /** block device path e.g. /dev/sda */
+  dev?: string;
 };
 
 function fmt(bytes: number): string {
@@ -49,7 +51,11 @@ function UsageBar({ pct, className = "" }: { pct: number; className?: string }) 
   );
 }
 
-function MountRow({ m }: { m: MountPoint }) {
+function MountRow({ m, usbInfo }: { m: MountPoint; usbInfo?: UsbDevice }) {
+  const label = usbInfo
+    ? [usbInfo.vendor, usbInfo.name ?? usbInfo.product].filter(Boolean).join(" ") || null
+    : null;
+
   return (
     <div className="rounded-lg border border-[var(--border)] bg-white/[0.02] p-3 space-y-2">
       <div className="flex items-start justify-between gap-3">
@@ -58,6 +64,11 @@ function MountRow({ m }: { m: MountPoint }) {
           <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
             <span className="text-xs text-[var(--foreground-muted)] truncate">{m.device}</span>
             {m.fs && <Badge variant="muted" className="text-[10px] px-1.5 py-0">{m.fs}</Badge>}
+            {label && (
+              <span className="flex items-center gap-1 text-xs text-indigo-400">
+                <Usb className="w-3 h-3" />{label}
+              </span>
+            )}
           </div>
         </div>
         <div className="text-right shrink-0">
@@ -76,11 +87,30 @@ function MountRow({ m }: { m: MountPoint }) {
   );
 }
 
+/** USB device that is plugged in but has no matching mount point */
+function UnmountedUsbRow({ usb }: { usb: UsbDevice }) {
+  const label = [usb.vendor, usb.name ?? usb.product].filter(Boolean).join(" ") || "Unknown USB device";
+  return (
+    <div className="rounded-lg border border-dashed border-[var(--border)] bg-white/[0.01] p-3 flex items-center justify-between gap-3">
+      <div className="flex items-center gap-2 min-w-0">
+        <Usb className="w-4 h-4 text-[var(--foreground-muted)] shrink-0" />
+        <div>
+          <div className="text-sm text-[var(--foreground)]">{label}</div>
+          {usb.id && <div className="text-xs text-[var(--foreground-muted)] font-mono">{usb.id}</div>}
+        </div>
+      </div>
+      <Badge variant="muted" className="text-[10px] shrink-0">not mounted</Badge>
+    </div>
+  );
+}
+
 type Group = {
   id: string;
   label: string;
   icon: React.ReactNode;
   mounts: MountPoint[];
+  unmountedUsb: UsbDevice[];
+  usbByDevice: Map<string, UsbDevice>;
   totalFree: number;
   totalSize: number;
   totalUsed: number;
@@ -91,13 +121,11 @@ type Group = {
 function GroupSection({ group, defaultOpen }: { group: Group; defaultOpen: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   const Chevron = open ? ChevronDown : ChevronRight;
+  const itemCount = group.mounts.length + group.unmountedUsb.length;
 
   return (
     <div>
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between gap-3 px-1 py-2 group"
-      >
+      <button onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between gap-3 px-1 py-2 group">
         <div className="flex items-center gap-2">
           <Chevron className="w-3.5 h-3.5 text-[var(--foreground-muted)] group-hover:text-[var(--foreground)] transition-colors shrink-0" />
           <span className="flex items-center gap-1.5 text-sm font-medium text-[var(--foreground)]">
@@ -105,7 +133,7 @@ function GroupSection({ group, defaultOpen }: { group: Group; defaultOpen: boole
             {group.label}
           </span>
           <span className="text-xs text-[var(--foreground-muted)]">
-            {group.empty ? "empty" : `${group.mounts.length} ${group.mounts.length === 1 ? "mount" : "mounts"}`}
+            {group.empty ? "empty" : `${itemCount} ${itemCount === 1 ? "mount" : "mounts"}`}
           </span>
         </div>
         {!group.empty && (
@@ -123,48 +151,15 @@ function GroupSection({ group, defaultOpen }: { group: Group; defaultOpen: boole
         )}
       </button>
 
-      {open && !group.empty && (
-        <div className="mt-2 space-y-2 pl-5">
-          {group.mounts.map((m) => <MountRow key={m.target} m={m} />)}
-        </div>
-      )}
-      {open && group.empty && (
-        <p className="pl-5 py-2 text-xs text-[var(--foreground-muted)]">No mounts in this group.</p>
-      )}
-    </div>
-  );
-}
-
-function UsbSection({ devices }: { devices: UsbDevice[] }) {
-  const [open, setOpen] = useState(devices.length > 0);
-  const Chevron = open ? ChevronDown : ChevronRight;
-  return (
-    <div>
-      <button onClick={() => setOpen((o) => !o)} className="w-full flex items-center gap-2 px-1 py-2 group">
-        <Chevron className="w-3.5 h-3.5 text-[var(--foreground-muted)] group-hover:text-[var(--foreground)] transition-colors" />
-        <span className="flex items-center gap-1.5 text-sm font-medium text-[var(--foreground)]">
-          <Usb className="w-3.5 h-3.5 text-[var(--foreground-muted)]" />
-          USB Devices
-        </span>
-        <span className="text-xs text-[var(--foreground-muted)]">
-          {devices.length === 0 ? "none connected" : `${devices.length} connected`}
-        </span>
-      </button>
       {open && (
-        <div className="mt-2 space-y-1.5 pl-5">
-          {devices.length === 0 ? (
-            <p className="text-xs text-[var(--foreground-muted)] py-1">No USB devices connected.</p>
-          ) : (
-            devices.map((usb, i) => (
-              <div key={i} className="flex items-center justify-between rounded-lg border border-[var(--border)] bg-white/[0.02] px-3 py-2">
-                <div>
-                  <span className="text-sm text-[var(--foreground)]">{usb.name ?? usb.product ?? "Unknown Device"}</span>
-                  {usb.vendor && <div className="text-xs text-[var(--foreground-muted)]">{usb.vendor}</div>}
-                </div>
-                {usb.id && <span className="font-mono text-xs text-[var(--foreground-muted)]">{usb.id}</span>}
-              </div>
-            ))
-          )}
+        <div className="mt-2 space-y-2 pl-5">
+          {group.empty && <p className="text-xs text-[var(--foreground-muted)] py-1">Nothing here.</p>}
+          {group.mounts.map((m) => (
+            <MountRow key={m.target} m={m} usbInfo={group.usbByDevice.get(m.device)} />
+          ))}
+          {group.unmountedUsb.map((u, i) => (
+            <UnmountedUsbRow key={u.id ?? i} usb={u} />
+          ))}
         </div>
       )}
     </div>
@@ -219,31 +214,37 @@ export function StorageClient({
   blockDevices: BlockDevice[];
   usbDevices: UsbDevice[];
 }) {
-  // Classify mounts into groups
+  const systemFs = new Set(["tmpfs", "overlayfs", "rootfs", "proc", "sysfs", "devtmpfs", "debugfs", "cgroup", "none"]);
   const systemPrefixes = ["/rom", "/overlay", "/tmp", "/dev", "/sys", "/proc"];
+
   const isSystem = (m: MountPoint) =>
     m.target === "/" ||
     systemPrefixes.some((p) => m.target === p || m.target.startsWith(p + "/")) ||
-    ["tmpfs", "overlayfs", "rootfs", "proc", "sysfs", "devtmpfs", "debugfs", "cgroup"].includes(m.fs);
-  const isExternal = (m: MountPoint) =>
-    !isSystem(m);
+    systemFs.has(m.fs);
 
   const systemMounts = mounts.filter(isSystem);
-  const externalMounts = mounts.filter(isExternal);
+  const externalMounts = mounts.filter((m) => !isSystem(m));
+
+  // Map USB devices by their block dev path (e.g. /dev/sda) for inline display
+  const usbByDev = new Map<string, UsbDevice>();
+  for (const u of usbDevices) {
+    if (u.dev) usbByDev.set(u.dev, u);
+  }
+
+  // Find USB devices that have no matching mount (plugged but unmounted)
+  const mountedDevices = new Set(externalMounts.map((m) => m.device));
+  const unmountedUsb = usbDevices.filter((u) => !u.dev || !mountedDevices.has(u.dev));
 
   function groupStats(ms: MountPoint[]) {
     const totalSize = ms.reduce((a, m) => a + m.size, 0);
     const totalUsed = ms.reduce((a, m) => a + m.used, 0);
     const totalFree = ms.reduce((a, m) => a + m.free, 0);
-    return {
-      totalSize, totalUsed, totalFree,
-      pct: totalSize > 0 ? Math.round((totalUsed / totalSize) * 100) : 0,
-    };
+    return { totalSize, totalUsed, totalFree, pct: totalSize > 0 ? Math.round((totalUsed / totalSize) * 100) : 0 };
   }
 
   const allStats = groupStats(mounts);
-  const sysStats = groupStats(systemMounts);
   const extStats = groupStats(externalMounts);
+  const sysStats = groupStats(systemMounts);
 
   const groups: Group[] = [
     {
@@ -251,14 +252,18 @@ export function StorageClient({
       label: "External Storage",
       icon: <ExternalLink className="w-3.5 h-3.5 text-indigo-400" />,
       mounts: externalMounts,
+      unmountedUsb,
+      usbByDevice: usbByDev,
       ...extStats,
-      empty: externalMounts.length === 0,
+      empty: externalMounts.length === 0 && unmountedUsb.length === 0,
     },
     {
       id: "system",
       label: "System",
       icon: <Layers className="w-3.5 h-3.5 text-[var(--foreground-muted)]" />,
       mounts: systemMounts,
+      unmountedUsb: [],
+      usbByDevice: new Map(),
       ...sysStats,
       empty: systemMounts.length === 0,
     },
@@ -305,12 +310,9 @@ export function StorageClient({
         ))}
       </Card>
 
-      {/* Block Devices + USB */}
-      <Card className="p-4 divide-y divide-[var(--border)]">
+      {/* Block Devices */}
+      <Card className="p-4">
         <BlockSection devices={blockDevices} />
-        <div className="pt-1">
-          <UsbSection devices={usbDevices} />
-        </div>
       </Card>
     </div>
   );
