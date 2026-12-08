@@ -34,7 +34,7 @@ export function Sidebar() {
   const NavLinks = ({ onClick }: { onClick?: () => void }) => (
     <>
       {nav.map(({ href, label, icon: Icon }) => {
-        const active = path === href;
+        const active = href === "/" ? path === "/" : path.startsWith(href);
         return (
           <Link
             key={href}
@@ -59,12 +59,12 @@ export function Sidebar() {
     <>
       {/* Mobile topbar */}
       <div className="md:hidden fixed top-0 left-0 right-0 z-30 h-14 flex items-center justify-between px-4 border-b border-[var(--border)] bg-[var(--surface)]">
-        <div className="flex items-center gap-2">
+        <Link href="/" className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg bg-indigo-500/20 flex items-center justify-center">
             <Router className="w-4 h-4 text-indigo-400" />
           </div>
           <span className="text-sm font-semibold text-[var(--foreground)]">{ROUTER_NAME}</span>
-        </div>
+        </Link>
         <div className="flex items-center gap-2">
           <button
             onClick={toggle}
@@ -97,14 +97,14 @@ export function Sidebar() {
         open ? "translate-x-0" : "translate-x-full"
       )}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
-          <div className="flex items-center gap-2.5">
+          <Link href="/" onClick={() => setOpen(false)} className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg bg-indigo-500/20 flex items-center justify-center">
               <Router className="w-4 h-4 text-indigo-400" />
             </div>
             <div>
               <div className="text-sm font-semibold text-[var(--foreground)]">{ROUTER_NAME}</div>
             </div>
-          </div>
+          </Link>
           <button
             onClick={() => setOpen(false)}
             className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors"
@@ -123,14 +123,14 @@ export function Sidebar() {
 
       {/* Desktop sidebar */}
       <aside className="hidden md:flex fixed left-0 top-0 h-screen w-56 flex-col border-r border-[var(--border)] bg-[var(--surface)]">
-        <div className="flex items-center gap-2.5 px-5 py-5 border-b border-[var(--border)]">
+        <Link href="/" className="flex items-center gap-2.5 px-5 py-5 border-b border-[var(--border)] hover:bg-[var(--nav-hover)] transition-colors">
           <div className="w-7 h-7 rounded-lg bg-indigo-500/20 flex items-center justify-center">
             <Router className="w-4 h-4 text-indigo-400" />
           </div>
           <div>
             <div className="text-sm font-semibold text-[var(--foreground)]">{ROUTER_NAME}</div>
           </div>
-        </div>
+        </Link>
 
         <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
           <NavLinks />
