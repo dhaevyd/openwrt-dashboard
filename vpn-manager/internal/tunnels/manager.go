@@ -477,6 +477,10 @@ func (m *Manager) Connect(ctx context.Context, id string) (ConnectionView, error
 	_ = m.store.AppendEvent(ctx, "connection.state_changed", fmt.Sprintf(`{"profile_id":%q,"state":"connected"}`, id))
 	m.persistRecovery(ctx)
 	m.log.Info("tunnel connected", "profile", rec.Name, "iface", conn.Iface)
+	// Reload pbr so it can resolve the new interface gateway.
+	if _, pbrErr := commandRunner(ctx, "service", "pbr", "reload"); pbrErr != nil {
+		m.log.Warn("pbr reload after connect failed", "err", pbrErr)
+	}
 
 	return ConnectionView{
 		ID:          conn.ID,
@@ -515,6 +519,10 @@ func (m *Manager) Disconnect(ctx context.Context, id string) error {
 	}
 	_ = m.store.AppendEvent(ctx, "connection.state_changed", fmt.Sprintf(`{"profile_id":%q,"state":"down"}`, id))
 	m.persistRecovery(ctx)
+	// Reload pbr so it removes the routing rule for this interface.
+	if _, pbrErr := commandRunner(ctx, "service", "pbr", "reload"); pbrErr != nil {
+		m.log.Warn("pbr reload after disconnect failed", "err", pbrErr)
+	}
 	return nil
 }
 
