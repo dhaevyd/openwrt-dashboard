@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { WifiOff, Wifi, RotateCcw, Search, Pencil, X, Lock, Unlock } from "lucide-react";
+import { WifiOff, Wifi, RotateCcw, Search, Pencil, X, Lock, Unlock, Eye, EyeOff } from "lucide-react";
 
 type ScanResult = {
   ssid: string;
@@ -16,11 +16,13 @@ export function WifiActions({
   active,
   ssid: initSsid = "",
   channel: initChannel = 0,
+  initialKey = "",
 }: {
   device: string;
   active: boolean;
   ssid?: string;
   channel?: number;
+  initialKey?: string;
 }) {
   const [loading, setLoading] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -30,6 +32,11 @@ export function WifiActions({
   const [saving, setSaving] = useState(false);
   const [editSsid, setEditSsid] = useState(initSsid);
   const [editKey, setEditKey] = useState("");
+  const [confirmKey, setConfirmKey] = useState("");
+  const [changePassword, setChangePassword] = useState(false);
+  const [showKey, setShowKey] = useState(false);
+  const [showNewKey, setShowNewKey] = useState(false);
+  const [showConfirmKey, setShowConfirmKey] = useState(false);
   const [editChannel, setEditChannel] = useState(String(initChannel || "auto"));
 
   const call = async (action: string) => {
@@ -73,7 +80,7 @@ export function WifiActions({
           params: {
             device,
             ssid: editSsid,
-            key: editKey || undefined,
+            key: changePassword ? editKey.trim() : undefined,
             channel: editChannel === "auto" ? undefined : Number(editChannel),
           },
         }),
@@ -88,9 +95,18 @@ export function WifiActions({
   const openEdit = () => {
     setEditSsid(initSsid);
     setEditKey("");
+    setConfirmKey("");
+    setChangePassword(false);
+    setShowKey(false);
+    setShowNewKey(false);
+    setShowConfirmKey(false);
     setEditChannel(String(initChannel || "auto"));
     setShowEdit(true);
   };
+
+  const keyMismatch = changePassword && confirmKey.length > 0 && editKey !== confirmKey;
+  const saveDisabled =
+    saving || !editSsid.trim() || (changePassword && (!editKey.trim() || editKey !== confirmKey));
 
   return (
     <>
@@ -144,7 +160,7 @@ export function WifiActions({
           onClick={() => setShowScan(false)}
         >
           <div
-            className="bg-[var(--surface)] border border-[var(--border)] rounded-lg w-full max-w-lg mx-4 p-4"
+            className="bg-[var(--surface)] border border-[var(--border)] rounded-lg w-full max-w-lg max-h-[90vh] overflow-y-auto mx-4 p-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
@@ -197,7 +213,7 @@ export function WifiActions({
           onClick={() => setShowEdit(false)}
         >
           <div
-            className="bg-[var(--surface)] border border-[var(--border)] rounded-lg w-full max-w-sm mx-4 p-4"
+            className="bg-[var(--surface)] border border-[var(--border)] rounded-lg w-full max-w-sm max-h-[90vh] overflow-y-auto mx-4 p-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
@@ -220,16 +236,91 @@ export function WifiActions({
               </div>
               <div>
                 <label className="text-xs text-[var(--foreground-muted)] block mb-1">
-                  Password (leave blank to keep current)
+                  Current password
                 </label>
-                <input
-                  type="password"
-                  value={editKey}
-                  onChange={(e) => setEditKey(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2 py-1.5 text-xs focus:outline-none focus:border-indigo-500"
-                />
+                <div className="relative">
+                  <input
+                    type={showKey ? "text" : "password"}
+                    value={initialKey}
+                    readOnly
+                    placeholder="(not set)"
+                    className="w-full bg-white/5 border border-[var(--border)] rounded pl-2 pr-8 py-1.5 text-xs cursor-default focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowKey((v) => !v)}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-[var(--foreground-muted)] hover:text-[var(--foreground)]"
+                    aria-label={showKey ? "Hide password" : "Show password"}
+                    title={showKey ? "Hide password" : "Show password"}
+                  >
+                    {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
               </div>
+
+              <label className="flex items-center gap-2 text-xs text-[var(--foreground)] cursor-pointer select-none py-0.5">
+                <input
+                  type="checkbox"
+                  checked={changePassword}
+                  onChange={(e) => {
+                    setChangePassword(e.target.checked);
+                    if (!e.target.checked) {
+                      setEditKey("");
+                      setConfirmKey("");
+                    }
+                  }}
+                  className="w-3.5 h-3.5 rounded border-[var(--border)] accent-indigo-500"
+                />
+                Change password
+              </label>
+
+              {changePassword && (
+                <>
+                  <div>
+                    <label className="text-xs text-[var(--foreground-muted)] block mb-1">New password</label>
+                    <div className="relative">
+                      <input
+                        type={showNewKey ? "text" : "password"}
+                        value={editKey}
+                        onChange={(e) => setEditKey(e.target.value)}
+                        placeholder="New password"
+                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded pl-2 pr-8 py-1.5 text-xs focus:outline-none focus:border-indigo-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewKey((v) => !v)}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-[var(--foreground-muted)] hover:text-[var(--foreground)]"
+                        aria-label={showNewKey ? "Hide password" : "Show password"}
+                      >
+                        {showNewKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-xs text-[var(--foreground-muted)] block mb-1">Confirm new password</label>
+                    <div className="relative">
+                      <input
+                        type={showConfirmKey ? "text" : "password"}
+                        value={confirmKey}
+                        onChange={(e) => setConfirmKey(e.target.value)}
+                        placeholder="Repeat new password"
+                        className={`w-full bg-[var(--background)] border rounded pl-2 pr-8 py-1.5 text-xs focus:outline-none ${
+                          keyMismatch ? "border-red-500/60 focus:border-red-500" : "border-[var(--border)] focus:border-indigo-500"
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmKey((v) => !v)}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-[var(--foreground-muted)] hover:text-[var(--foreground)]"
+                        aria-label={showConfirmKey ? "Hide password" : "Show password"}
+                      >
+                        {showConfirmKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                    {keyMismatch && <p className="text-[11px] text-red-400 mt-1">Passwords do not match</p>}
+                  </div>
+                </>
+              )}
               <div>
                 <label className="text-xs text-[var(--foreground-muted)] block mb-1">
                   Channel (number or &ldquo;auto&rdquo;)
@@ -250,7 +341,7 @@ export function WifiActions({
               </button>
               <button
                 onClick={handleSave}
-                disabled={saving || !editSsid.trim()}
+                disabled={saveDisabled}
                 className="px-3 py-1.5 text-xs rounded bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white"
               >
                 {saving ? "Saving…" : "Save & Apply"}

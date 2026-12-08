@@ -97,7 +97,7 @@ export default async function NetworkPage() {
             const dns = iface["dns-server"] ?? [];
             return (
               <div key={iface.interface} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
-                <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border)]">
+                <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border)]">
                   <div className="flex items-center gap-3 min-w-0">
                     <span className="text-base font-semibold text-[var(--foreground)] font-mono">{iface.interface}</span>
                     <div className="flex items-center gap-1.5 flex-wrap">

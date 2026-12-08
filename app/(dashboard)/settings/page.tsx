@@ -1,13 +1,16 @@
 import { ubus } from "@/lib/router";
+import { getDashboardSettings } from "@/lib/settings";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
-import { Settings, KeyRound, Layers, Globe, Package, HardDrive } from "lucide-react";
+import { Settings, KeyRound, Layers, Globe, Package, HardDrive, Router } from "lucide-react";
 import { RebootButton } from "./reboot-button";
 import { PasswordForm } from "./password-form";
 import { ServiceList } from "./service-list";
 import { TimezonePicker } from "./timezone-picker";
 import { PackageList } from "./package-list";
+import { DashboardNameForm } from "./dashboard-name-form";
 
 export default async function SettingsPage() {
+  const { name: dashboardName } = await getDashboardSettings();
   const [board, services, timezones, currentTzResult, packageResult] = await Promise.all([
     ubus("system", "board").catch(() => null),
     ubus("rc", "list", {}).catch(() => null),
@@ -37,6 +40,15 @@ export default async function SettingsPage() {
         <h1 className="text-2xl font-semibold">Settings</h1>
         <p className="text-sm text-[var(--foreground-muted)] mt-0.5">System configuration and actions</p>
       </div>
+
+      {/* Dashboard */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Dashboard</CardTitle>
+          <Router className="w-4 h-4 text-[var(--foreground-muted)]" />
+        </CardHeader>
+        <DashboardNameForm initialName={dashboardName} />
+      </Card>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Router Info */}

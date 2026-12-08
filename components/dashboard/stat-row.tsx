@@ -32,7 +32,7 @@ export function StatRow({
           ) : null}
         </div>
       </div>
-      <div className="flex items-center gap-3 shrink-0">
+      <div className="flex items-center justify-end gap-3 shrink-0">
         {barPct !== undefined && barPct !== null ? (
           <div className="h-1.5 w-16 rounded-full bg-white/5 overflow-hidden">
             <div
@@ -41,16 +41,27 @@ export function StatRow({
             />
           </div>
         ) : null}
-        <span className="text-sm font-semibold tabular-nums">{value}</span>
+        <span className="text-sm font-semibold tabular-nums text-right min-w-[3rem]">{value}</span>
       </div>
     </div>
   );
 
   if (onClick) {
     return (
-      <button type="button" onClick={onClick} className="block w-full -mx-2 px-2 rounded-lg transition-colors hover:bg-[var(--nav-hover)]">
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={onClick}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onClick();
+          }
+        }}
+        className="block -mx-2 px-2 rounded-lg transition-colors hover:bg-[var(--nav-hover)] cursor-pointer"
+      >
         {body}
-      </button>
+      </div>
     );
   }
   if (!href) return body;

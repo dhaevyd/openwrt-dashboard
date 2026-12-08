@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { Cloud, Plus, Trash2, X, Check, AlertTriangle, ChevronDown } from "lucide-react";
+import { Cloud, Plus, Trash2, X, Check, AlertTriangle, ChevronDown, Pencil } from "lucide-react";
 
 export type Capabilities = {
   login: boolean;
@@ -56,20 +56,12 @@ function titleCase(s: string) {
       return "ProtonVPN";
     case "windscribe":
       return "Windscribe";
-    case "custom":
-      return "Custom";
     default:
       return s;
   }
 }
 
-// Custom is the catch-all, so it always sorts last.
-const sortAdapters = (list: ProviderAdapter[]) =>
-  [...list].sort((a, b) => {
-    if (a.name === "custom") return 1;
-    if (b.name === "custom") return -1;
-    return a.name.localeCompare(b.name);
-  });
+const sortAdapters = (list: ProviderAdapter[]) => [...list].sort((a, b) => a.name.localeCompare(b.name));
 
 function CapabilityChips({ caps }: { caps: Capabilities }) {
   const active = CAP_LABELS.filter(([k]) => caps[k]);
@@ -99,6 +91,8 @@ export function ProvidersPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [form, setForm] = useState({ kind: "", label: "", username: "", password: "", notes: "" });
+  const [editing, setEditing] = useState<ProviderAccount | null>(null);
+  const [editForm, setEditForm] = useState({ label: "", notes: "", username: "", password: "" });
 
   const load = useCallback(async () => {
     try {
@@ -125,7 +119,7 @@ export function ProvidersPanel({
     const ordered = await load();
     const list = ordered ?? adapters;
     // default to the first adapter that can actually carry a tunnel today
-    const preferred = list.find((a) => a.tunnel_ready && a.name !== "custom") ?? list[0];
+    const preferred = list.find((a) => a.tunnel_ready) ?? list[0];
     setForm({ kind: preferred?.name ?? "", label: "", username: "", password: "", notes: "" });
     setError("");
     setOpen(true);
@@ -150,6 +144,40 @@ export function ProvidersPanel({
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error ?? "add failed");
       setOpen(false);
+      await load();
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openEdit(a: ProviderAccount) {
+    setEditing(a);
+    setEditForm({ label: a.label, notes: a.notes ?? "", username: "", password: "" });
+    setError("");
+  }
+
+  async function saveEdit() {
+    if (!editing) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/vpn/providers/${editing.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          label: editForm.label.trim(),
+          notes: editForm.notes,
+          ...(editing.capabilities.login && (editForm.username || editForm.password)
+            ? { username: editForm.username, password: editForm.password }
+            : {}),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error ?? "update failed");
+      setEditing(null);
       await load();
       router.refresh();
     } catch (e) {
@@ -203,11 +231,11 @@ export function ProvidersPanel({
         <div className="rounded-lg border border-red-500/40 bg-red-500/5 px-4 py-3 text-sm text-red-400">{error}</div>
       )}
 
-      <Card className="p-0 overflow-hidden">
+      <Card className="p-0 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[var(--border)]">
-              {["Provider", "Type", "Protocol", "Capabilities", "Credentials", ""].map((h) => (
+              {["Provider", "Type", "Status", "Protocol", "Capabilities", "Credentials", ""].map((h) => (
                 <th
                   key={h}
                   className="text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3"
@@ -220,7 +248,7 @@ export function ProvidersPanel({
           <tbody className="divide-y divide-[var(--border)]">
             {accounts.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-sm text-[var(--foreground-muted)]">
+                <td colSpan={7} className="px-4 py-6 text-center text-sm text-[var(--foreground-muted)]">
                   No providers yet — add one to start onboarding.
                 </td>
               </tr>
@@ -232,18 +260,18 @@ export function ProvidersPanel({
                   {a.notes && <div className="text-[11px] text-[var(--foreground-muted)]">{a.notes}</div>}
                 </td>
                 <td className="px-4 py-3">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs">{titleCase(a.kind)}</span>
-                    {a.tunnel_ready ? (
-                      <Badge variant="success">
-                        <Check className="w-3 h-3 mr-0.5" /> ready
-                      </Badge>
-                    ) : (
-                      <Badge variant="warning">
-                        <AlertTriangle className="w-3 h-3 mr-0.5" /> adapter pending
-                      </Badge>
-                    )}
-                  </div>
+                  <span className="text-xs">{titleCase(a.kind)}</span>
+                </td>
+                <td className="px-4 py-3">
+                  {a.tunnel_ready ? (
+                    <Badge variant="success">
+                      <Check className="w-3 h-3 mr-0.5" /> ready
+                    </Badge>
+                  ) : (
+                    <Badge variant="warning">
+                      <AlertTriangle className="w-3 h-3 mr-0.5" /> adapter pending
+                    </Badge>
+                  )}
                 </td>
                 <td className="px-4 py-3 font-mono text-xs text-[var(--foreground-muted)]">{a.protocol || "—"}</td>
                 <td className="px-4 py-3">
@@ -255,20 +283,113 @@ export function ProvidersPanel({
                   </Badge>
                 </td>
                 <td className="px-4 py-3">
-                  <button
-                    onClick={() => void removeProvider(a.id, a.label)}
-                    disabled={busy}
-                    className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40"
-                    title="Remove provider"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      onClick={() => openEdit(a)}
+                      disabled={busy}
+                      className="text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40"
+                      title="Edit provider"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => void removeProvider(a.id, a.label)}
+                      disabled={busy}
+                      className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40"
+                      title="Remove provider"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </Card>
+
+      {editing && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          onClick={(e) => e.target === e.currentTarget && setEditing(null)}
+        >
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl p-6">
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="text-base font-semibold">Edit provider</h3>
+              <button onClick={() => setEditing(null)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 flex-wrap rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2">
+                <Badge variant="accent">{titleCase(editing.kind)}</Badge>
+                <Badge variant={editing.tunnel_ready ? "success" : "warning"}>
+                  {editing.tunnel_ready ? "ready" : "adapter pending"}
+                </Badge>
+                <span className="text-xs font-mono text-[var(--foreground-muted)]">{editing.protocol || "—"}</span>
+              </div>
+
+              <div>
+                <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Label</label>
+                <input
+                  value={editForm.label}
+                  onChange={(e) => setEditForm((f) => ({ ...f, label: e.target.value }))}
+                  className={inputCls}
+                />
+              </div>
+
+              <div>
+                <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Notes</label>
+                <input
+                  value={editForm.notes}
+                  onChange={(e) => setEditForm((f) => ({ ...f, notes: e.target.value }))}
+                  placeholder="optional"
+                  className={inputCls}
+                />
+              </div>
+
+              {editing.capabilities.login && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Username</label>
+                    <input
+                      value={editForm.username}
+                      onChange={(e) => setEditForm((f) => ({ ...f, username: e.target.value }))}
+                      placeholder={editing.has_credentials ? "leave blank to keep" : ""}
+                      autoComplete="off"
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Password</label>
+                    <input
+                      type="password"
+                      value={editForm.password}
+                      onChange={(e) => setEditForm((f) => ({ ...f, password: e.target.value }))}
+                      placeholder={editing.has_credentials ? "leave blank to keep" : ""}
+                      autoComplete="new-password"
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+              )}
+              {editing.capabilities.login && (
+                <p className="text-[11px] text-[var(--foreground-muted)]">
+                  Leave username/password blank to keep the stored credentials.
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 mt-5">
+              <button onClick={() => setEditing(null)} className="text-sm px-3 py-1.5 rounded text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors">Cancel</button>
+              <button onClick={() => void saveEdit()} disabled={busy || !editForm.label.trim()} className="text-sm bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-1.5 rounded disabled:opacity-50 transition-colors">
+                {busy ? "Saving…" : "Save"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {open && (
         <div
@@ -331,7 +452,7 @@ export function ProvidersPanel({
               </div>
 
               {selected?.capabilities.login ? (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Username</label>
                     <input

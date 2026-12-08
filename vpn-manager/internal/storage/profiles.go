@@ -98,6 +98,23 @@ func (s *Store) GetProfile(ctx context.Context, id string) (ProfileRecord, error
 	return p, nil
 }
 
+// UpdateProfile rewrites name, provider, protocol and encrypted config.
+func (s *Store) UpdateProfile(ctx context.Context, p ProfileRecord) error {
+	p.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE profiles SET name = ?, provider = ?, protocol = ?, config_enc = ?, updated_at = ?
+		 WHERE id = ?`,
+		p.Name, p.Provider, p.Protocol, p.ConfigEnc, p.UpdatedAt, p.ID)
+	if err != nil {
+		return fmt.Errorf("update profile: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // DeleteProfile removes a profile and its connections.
 func (s *Store) DeleteProfile(ctx context.Context, id string) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM profiles WHERE id = ?`, id)

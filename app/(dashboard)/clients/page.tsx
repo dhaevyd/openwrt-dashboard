@@ -1,4 +1,5 @@
 import { ubus } from "@/lib/router";
+import { getDashboardSettings } from "@/lib/settings";
 import { ClientsTable } from "./clients-table";
 
 export type DeviceType =
@@ -55,6 +56,7 @@ async function getClientOverrides(): Promise<Map<string, { hostname: string; dev
 
 // Returns mac -> friendly label for all router interfaces + upstream gateway
 async function getRouterInterfaceMap(): Promise<Map<string, string>> {
+  const { name: routerNameSetting } = await getDashboardSettings();
   const labelMap = new Map<string, string>();
   const dump = await ubus("network.interface", "dump", {}).catch(() => null);
   if (!dump?.interface) return labelMap;
@@ -83,7 +85,7 @@ async function getRouterInterfaceMap(): Promise<Map<string, string>> {
     }))
   );
 
-  const routerName = process.env.NEXT_PUBLIC_ROUTER_NAME ?? "Router";
+  const routerName = routerNameSetting ?? "Router";
   for (const { dev, status } of devStatuses) {
     const mac = (status?.macaddr as string | undefined)?.toLowerCase();
     if (!mac) continue;

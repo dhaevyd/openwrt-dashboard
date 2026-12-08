@@ -1,6 +1,7 @@
 import { VpnManager, type ConnectionView, type ProfileView } from "./vpn-manager";
 import { type DeviceView, type PolicyView, type RoutingStatus } from "./routing-panel";
 import { ProvidersPanel, type ProviderAccount, type ProviderAdapter } from "./providers-panel";
+import { VpnRefresh } from "./vpn-refresh";
 
 const BASE = process.env.VPN_API_URL || "http://192.168.2.1:8787";
 const TOKEN = process.env.VPN_API_TOKEN || "";
@@ -12,6 +13,17 @@ type DaemonStatus = {
   routing?: string;
   note?: string;
 };
+
+// Protocols the router can actually carry (installed netifd handlers), each
+// with its own pill colour.
+const SUPPORTED_PROTOCOLS: { name: string; className: string }[] = [
+  { name: "wireguard", className: "bg-green-500/10 text-green-400 border-green-500/25" },
+  { name: "openvpn", className: "bg-orange-500/10 text-orange-400 border-orange-500/25" },
+  { name: "pptp", className: "bg-sky-500/10 text-sky-400 border-sky-500/25" },
+  { name: "pppoe", className: "bg-purple-500/10 text-purple-400 border-purple-500/25" },
+  { name: "pppoa", className: "bg-pink-500/10 text-pink-400 border-pink-500/25" },
+  { name: "ppp", className: "bg-teal-500/10 text-teal-400 border-teal-500/25" },
+];
 
 async function daemon<T>(path: string, fallback: T): Promise<{ data: T; error?: string }> {
   if (!TOKEN) return { data: fallback, error: "VPN_API_TOKEN is not configured in the dashboard .env" };
@@ -61,7 +73,25 @@ export default async function VpnPage() {
 
   return (
     <div className="space-y-8">
-      <StepBar steps={["Providers", "Devices & Tunnels"]} current={currentStep} />
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">VPN</h1>
+          <p className="text-sm text-[var(--foreground-muted)] mt-0.5">
+            WireGuard tunnels · per-device policy routing · pbr
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+          {SUPPORTED_PROTOCOLS.map((proto) => (
+            <span
+              key={proto.name}
+              className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${proto.className}`}
+            >
+              {proto.name}
+            </span>
+          ))}
+          <VpnRefresh />
+        </div>
+      </div>
 
       <ProvidersPanel
         initialAdapters={providersRes.data.adapters ?? []}
@@ -70,7 +100,6 @@ export default async function VpnPage() {
 
       {currentStep >= 2 && (
         <VpnManager
-          status={statusRes.data}
           initialProfiles={profiles}
           initialConnections={initialConnections}
           initialPolicies={policiesRes.data.policies ?? []}
@@ -83,32 +112,3 @@ export default async function VpnPage() {
   );
 }
 
-function StepBar({ steps, current }: { steps: string[]; current: number }) {
-  return (
-    <ol className="flex items-center gap-2 text-xs">
-      {steps.map((label, i) => {
-        const n = i + 1;
-        const done = n < current;
-        const active = n === current;
-        return (
-          <li key={label} className="flex items-center gap-2">
-            <span
-              className={[
-                "flex items-center gap-1.5 rounded-full border px-2.5 py-1 transition-colors",
-                done
-                  ? "border-green-500/40 text-green-400"
-                  : active
-                    ? "border-indigo-500/60 text-indigo-300"
-                    : "border-[var(--border)] text-[var(--foreground-muted)]",
-              ].join(" ")}
-            >
-              <span className="font-mono">{done ? "✓" : n}</span>
-              {label}
-            </span>
-            {n < steps.length && <span className="text-[var(--border)]">──</span>}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}

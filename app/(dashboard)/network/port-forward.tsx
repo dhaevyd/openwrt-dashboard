@@ -93,7 +93,7 @@ export function PortForward({ rules: initial }: { rules: Rule[] }) {
   }
 
   return (
-    <Card className="p-0 overflow-hidden">
+    <Card className="p-0 overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-[var(--border)]">

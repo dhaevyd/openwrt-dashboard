@@ -127,7 +127,7 @@ export function DhcpConfig({ pools }: { pools: DhcpPool[] }) {
               </div>
 
               {/* Fields */}
-              <div className="px-4 py-3 grid grid-cols-3 gap-4">
+              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Field
                   label="Pool Start"
                   value={pool.start}

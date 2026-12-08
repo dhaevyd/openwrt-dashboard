@@ -48,6 +48,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/vpn/profiles", s.auth(http.HandlerFunc(s.handleListProfiles)))
 	mux.Handle("POST /api/v1/vpn/profiles", s.auth(http.HandlerFunc(s.handleCreateProfile)))
 	mux.Handle("GET /api/v1/vpn/profiles/{id}", s.auth(http.HandlerFunc(s.handleGetProfile)))
+	mux.Handle("PATCH /api/v1/vpn/profiles/{id}", s.auth(http.HandlerFunc(s.handleUpdateProfile)))
 	mux.Handle("DELETE /api/v1/vpn/profiles/{id}", s.auth(http.HandlerFunc(s.handleDeleteProfile)))
 	mux.Handle("POST /api/v1/vpn/profiles/{id}/connect", s.auth(http.HandlerFunc(s.handleConnect)))
 	mux.Handle("POST /api/v1/vpn/profiles/{id}/disconnect", s.auth(http.HandlerFunc(s.handleDisconnect)))
@@ -63,6 +64,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("PUT /api/v1/vpn/devices/leases", s.auth(http.HandlerFunc(s.handleWriteStaticLeases)))
 	mux.Handle("GET /api/v1/vpn/providers", s.auth(http.HandlerFunc(s.handleProviders)))
 	mux.Handle("POST /api/v1/vpn/providers", s.auth(http.HandlerFunc(s.handleAddProvider)))
+	mux.Handle("PATCH /api/v1/vpn/providers/{id}", s.auth(http.HandlerFunc(s.handleUpdateProvider)))
 	mux.Handle("DELETE /api/v1/vpn/providers/{id}", s.auth(http.HandlerFunc(s.handleDeleteProvider)))
 	mux.Handle("GET /api/v1/vpn/events/stream", s.auth(http.HandlerFunc(s.handleEventStream)))
 
@@ -123,7 +125,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, statusResponse{
 		Version:       s.version,
 		SchemaVersion: schema,
-		Protocol:      []string{"wireguard"},
+		Protocol:      []string{"wireguard", "openvpn"},
 		Tunnels:       []interface{}{},
 		Routing:       s.routingLabel(),
 		Note:          "WireGuard tunnels + pbr policy routing; state restored on boot",

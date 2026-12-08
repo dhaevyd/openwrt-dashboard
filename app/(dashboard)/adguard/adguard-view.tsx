@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Shield, TrendingUp, TrendingDown, Trash2, Plus, Search } from "lucide-react";
+import { AdGuardHistoryCard } from "@/components/adguard-history-card";
 
 type Rewrite = { domain: string; answer: string; enabled: boolean };
 type Filter = { id: number; url: string; name: string; last_updated: string; rules_count: number; enabled: boolean };
@@ -137,6 +138,10 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
               </Card>
             ))}
           </div>
+          <AdGuardHistoryCard
+            queries={(stats as unknown as { dns_queries?: number[] }).dns_queries ?? []}
+            blocked={(stats as unknown as { blocked_filtering?: number[] }).blocked_filtering ?? []}
+          />
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <Card>
               <CardHeader><CardTitle>Top Blocked Domains</CardTitle><Shield className="w-4 h-4 text-[var(--foreground-muted)]" /></CardHeader>
@@ -190,7 +195,7 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
               onChange={e => setSearch(e.target.value)}
             />
           </div>
-          <Card className="p-0 overflow-hidden">
+          <Card className="p-0 overflow-x-auto">
             <table className="w-full table-fixed text-sm">
               <thead>
                 <tr className="border-b border-[var(--border)]">
@@ -236,7 +241,7 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
       {/* DNS Rewrites */}
       {tab === "DNS Rewrites" && (
         <div className="space-y-4">
-          <Card className="p-0 overflow-hidden">
+          <Card className="p-0 overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-[var(--border)]">
@@ -283,7 +288,7 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
       {/* Blocklists */}
       {tab === "Blocklists" && (
         <div className="space-y-4">
-          <Card className="p-0 overflow-hidden">
+          <Card className="p-0 overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-[var(--border)]">

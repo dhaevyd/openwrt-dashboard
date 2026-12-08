@@ -26,17 +26,35 @@ function SignalBars({ signal }: { signal: number }) {
   );
 }
 
+function fmtBytes(bytes: number | undefined): string {
+  if (bytes == null) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  if (bytes < 1024 ** 4) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+  return `${(bytes / 1024 ** 4).toFixed(2)} TB`;
+}
+
 export default async function WifiPage() {
-  const [info1, info2, assoc1, assoc2] = await Promise.all([
+  const [info1, info2, assoc1, assoc2, stat1, stat2, wifiIfaces] = await Promise.all([
     ubus("iwinfo", "info", { device: "phy1-ap0" }).catch(() => null),
     ubus("iwinfo", "info", { device: "phy0-ap0" }).catch(() => null),
     ubus("iwinfo", "assoclist", { device: "phy1-ap0" }).catch(() => null),
     ubus("iwinfo", "assoclist", { device: "phy0-ap0" }).catch(() => null),
+    ubus("network.device", "status", { name: "phy1-ap0" }).catch(() => null),
+    ubus("network.device", "status", { name: "phy0-ap0" }).catch(() => null),
+    ubus("uci", "get", { config: "wireless", type: "wifi-iface" }).catch(() => null),
   ]);
 
+  // Map SSID → configured PSK so the edit modal can show the live password.
+  const keyBySsid = new Map<string, string>();
+  for (const v of Object.values((wifiIfaces?.values ?? {}) as Record<string, { ssid?: string; key?: string }>)) {
+    if (v?.ssid && v.key) keyBySsid.set(v.ssid, v.key);
+  }
+
   const radios = [
-    { info: info1, assoc: assoc1, dev: "phy1-ap0" },
-    { info: info2, assoc: assoc2, dev: "phy0-ap0" },
+    { info: info1, assoc: assoc1, dev: "phy1-ap0", stats: stat1?.statistics },
+    { info: info2, assoc: assoc2, dev: "phy0-ap0", stats: stat2?.statistics },
   ].filter((r) => r.info);
 
   return (
@@ -46,7 +64,7 @@ export default async function WifiPage() {
         <p className="text-sm text-[var(--foreground-muted)] mt-0.5">Wireless radios and connected stations</p>
       </div>
 
-      {radios.map(({ info: w, assoc, dev }) => (
+      {radios.map(({ info: w, assoc, dev, stats }) => (
         <div key={dev} className="space-y-4">
           <Card>
             <CardHeader>
@@ -55,7 +73,7 @@ export default async function WifiPage() {
                 <CardTitle>{w.frequency >= 5000 ? "5 GHz" : "2.4 GHz"} · {w.ssid}</CardTitle>
               </div>
               <Badge variant="success">Active</Badge>
-                  <WifiActions device={dev} active={true} ssid={w.ssid} channel={w.channel} />
+                  <WifiActions device={dev} active={true} ssid={w.ssid} channel={w.channel} initialKey={keyBySsid.get(w.ssid) ?? ""} />
             </CardHeader>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
               {[
@@ -67,6 +85,9 @@ export default async function WifiPage() {
                 ["HT Mode", w.htmode],
                 ["Country", w.country],
                 ["Hardware", w.hardware?.name],
+                ["Data received", fmtBytes(stats?.rx_bytes)],
+                ["Data sent", fmtBytes(stats?.tx_bytes)],
+                ["Packets RX / TX", `${(stats?.rx_packets ?? 0).toLocaleString()} / ${(stats?.tx_packets ?? 0).toLocaleString()}`],
               ].map(([label, val]) => (
                 <div key={label}>
                   <p className="text-xs text-[var(--foreground-muted)] mb-0.5">{label}</p>
@@ -91,15 +112,17 @@ export default async function WifiPage() {
                       <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4">TX Rate</th>
                       <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4">RX Rate</th>
                       <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4 hidden md:table-cell">TX Pkts</th>
-                      <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 hidden md:table-cell">RX Pkts</th>
+                      <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4 hidden md:table-cell">RX Pkts</th>
+                      <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4 hidden lg:table-cell">TX Data</th>
+                      <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4 hidden lg:table-cell">RX Data</th>
                       <th className="pb-2 w-8" />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border)]">
                     {assoc.results.map((s: {
                       mac: string; signal: number; noise: number;
-                      tx?: { rate: number }; rx?: { rate: number };
-                      tx_packets?: number; rx_packets?: number;
+                      tx?: { rate: number; packets?: number; bytes?: number };
+                      rx?: { rate: number; packets?: number; bytes?: number };
                     }) => (
                       <tr key={s.mac} className="hover:bg-white/[0.02] group">
                         <td className="py-2 pr-4 font-mono text-xs text-indigo-300">{s.mac}</td>
@@ -107,8 +130,10 @@ export default async function WifiPage() {
                         <td className="py-2 pr-4 text-xs hidden sm:table-cell">{s.noise} dBm</td>
                         <td className="py-2 pr-4 text-xs">{s.tx?.rate ? `${(s.tx.rate / 1000).toFixed(0)} Mbps` : "—"}</td>
                         <td className="py-2 pr-4 text-xs">{s.rx?.rate ? `${(s.rx.rate / 1000).toFixed(0)} Mbps` : "—"}</td>
-                        <td className="py-2 pr-4 text-xs hidden md:table-cell">{s.tx_packets?.toLocaleString() ?? "—"}</td>
-                        <td className="py-2 text-xs hidden md:table-cell">{s.rx_packets?.toLocaleString() ?? "—"}</td>
+                        <td className="py-2 pr-4 text-xs hidden md:table-cell">{s.tx?.packets?.toLocaleString() ?? "—"}</td>
+                        <td className="py-2 pr-4 text-xs hidden md:table-cell">{s.rx?.packets?.toLocaleString() ?? "—"}</td>
+                        <td className="py-2 pr-4 text-xs hidden lg:table-cell">{fmtBytes(s.tx?.bytes)}</td>
+                        <td className="py-2 pr-4 text-xs hidden lg:table-cell">{fmtBytes(s.rx?.bytes)}</td>
                         <td className="py-2 pl-2"><StationActions mac={s.mac} device={dev} /></td>
                       </tr>
                     ))}

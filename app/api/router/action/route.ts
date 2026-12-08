@@ -50,18 +50,20 @@ export async function POST(req: NextRequest) {
       case "interface_renew":
         result = await ubus(`network.interface.${params.interface}`, "renew");
         break;
-      // LXC containers (rpcd-mod-lxc, ubus object "container")
+      // LXC containers — lifecycle via rpcd-mod-lxc ubus object "lxc"
+      // (`list` replies { name: state }, `info` adds pid/ips). Feature probing
+      // lives on the separate "container" object.
       case "container_list":
-        result = await ubus("container", "list", params);
+        result = await ubus("lxc", "list", {}).catch(() => ({}));
         break;
       case "container_state":
-        result = await ubus("container", "state", params);
+        result = await ubus("lxc", "info", { name: params.name as string });
         break;
       case "container_features":
         result = await ubus("container", "get_features");
         break;
       case "container_delete":
-        result = await ubus("container", "delete", params);
+        result = await ubus("lxc", "destroy", { name: params.name as string });
         break;
       case "wifi_up":
         result = await ubus("network.wireless", "up", { device: params.device });
@@ -246,11 +248,38 @@ export async function POST(req: NextRequest) {
       }
 
       case "container_start":
-        result = await ubus("container", "start", { name: params.name as string });
+        result = await ubus("lxc", "start", { name: params.name as string });
         break;
       case "container_stop":
-        result = await ubus("container", "stop", { name: params.name as string });
+        result = await ubus("lxc", "shutdown", {
+          name: params.name as string,
+          timeout: (params.timeout as number) ?? 30,
+        });
         break;
+      case "container_restart":
+        result = await ubus("lxc", "reboot", { name: params.name as string });
+        break;
+      case "container_freeze":
+        result = await ubus("lxc", "freeze", { name: params.name as string });
+        break;
+      case "container_unfreeze":
+        result = await ubus("lxc", "unfreeze", { name: params.name as string });
+        break;
+      case "container_create": {
+        const { name, template, flags, args } = params as {
+          name: string;
+          template?: string;
+          flags?: number;
+          args?: string[];
+        };
+        result = await ubus("lxc", "create", {
+          name,
+          ...(template ? { template } : {}),
+          ...(typeof flags === "number" ? { flags } : {}),
+          ...(Array.isArray(args) ? { args } : {}),
+        });
+        break;
+      }
 
       // Firewall rules
       case "firewall_rule_add": {

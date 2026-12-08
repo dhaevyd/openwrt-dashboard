@@ -6,7 +6,7 @@
 #   make vet
 
 BINARY      := vpn-manager
-VERSION     := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+VERSION     ?= 0.0.3
 LDFLAGS     := -s -w -X main.version=$(VERSION)
 GOFLAGS_EXTRA := -buildvcs=false
 TOOLCHAIN   ?= /home/dami/work/toolchains/openwrt-toolchain-25.12.6-ipq806x-generic_gcc-14.3.0_musl_eabi.Linux-x86_64/toolchain-arm_cortex-a15+neon-vfpv4_gcc-14.3.0_musl_eabi

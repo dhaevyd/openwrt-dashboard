@@ -35,6 +35,7 @@ type PeerView struct {
 	Endpoint            string   `json:"endpoint,omitempty"`
 	AllowedIPs          []string `json:"allowed_ips,omitempty"`
 	PersistentKeepalive int      `json:"persistent_keepalive,omitempty"`
+	HasPresharedKey     bool     `json:"has_preshared_key"`
 }
 
 // ProfileView is the redacted profile representation handed to the dashboard.
@@ -129,7 +130,7 @@ func (m *Manager) Create(ctx context.Context, in NewProfileInput) (ProfileView, 
 	}
 	provider := strings.TrimSpace(in.Provider)
 	if provider == "" {
-		provider = "custom"
+		provider = "wireguard"
 	}
 
 	cfg, err := wireguard.Parse(in.Config)
@@ -203,6 +204,155 @@ func (m *Manager) Get(ctx context.Context, id string) (ProfileView, error) {
 		return ProfileView{}, err
 	}
 	view, _, err := m.view(rec)
+	return view, err
+}
+
+// WireGuardEdit is a structured (non-secret) edit of a WireGuard profile.
+// The interface private key is never accepted from the API and is preserved.
+type WireGuardEdit struct {
+	Addresses  []string   `json:"addresses"`
+	DNS        []string   `json:"dns"`
+	ListenPort int        `json:"listen_port"`
+	MTU        int        `json:"mtu"`
+	Peers      []PeerEdit `json:"peers"`
+}
+
+// PeerEdit edits one peer. PresharedKey, when non-empty, replaces the stored
+// key; ClearPresharedKey removes it; otherwise the existing key is preserved.
+type PeerEdit struct {
+	PublicKey           string   `json:"public_key"`
+	PresharedKey        string   `json:"preshared_key"`
+	ClearPresharedKey   bool     `json:"clear_preshared_key"`
+	Endpoint            string   `json:"endpoint"`
+	AllowedIPs          []string `json:"allowed_ips"`
+	PersistentKeepalive int      `json:"persistent_keepalive"`
+}
+
+// EditInput is the request payload for updating a profile.
+type EditInput struct {
+	Name      string
+	Provider  string
+	Protocol  string
+	Config    string
+	WireGuard *WireGuardEdit
+}
+
+// Update renames/re-providers a profile and, optionally, replaces its full
+// config text or applies a structured WireGuard edit. The tunnel must be down.
+func (m *Manager) Update(ctx context.Context, id string, in EditInput) (ProfileView, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	rec, err := m.store.GetProfile(ctx, id)
+	if err != nil {
+		return ProfileView{}, err
+	}
+	if conn, found, cerr := m.store.ConnectionByProfile(ctx, id); cerr == nil && found && conn.State == "connected" {
+		return ProfileView{}, fmt.Errorf("disconnect the tunnel before editing it")
+	}
+
+	_, cfg, err := m.view(rec)
+	if err != nil {
+		return ProfileView{}, err
+	}
+
+	switch {
+	case strings.TrimSpace(in.Config) != "":
+		parsed, perr := wireguard.Parse(in.Config)
+		if perr != nil {
+			return ProfileView{}, fmt.Errorf("invalid configuration: %w", perr)
+		}
+		cfg = parsed
+	case in.WireGuard != nil:
+		wg := in.WireGuard
+		if len(wg.Addresses) > 0 {
+			cfg.Addresses = append([]string(nil), wg.Addresses...)
+		}
+		if len(wg.DNS) > 0 {
+			cfg.DNS = append([]string(nil), wg.DNS...)
+		} else if wg.DNS != nil {
+			cfg.DNS = nil
+		}
+		if wg.ListenPort > 0 {
+			cfg.ListenPort = wg.ListenPort
+		}
+		if wg.MTU > 0 {
+			cfg.MTU = wg.MTU
+		}
+		if len(wg.Peers) > 0 {
+			peers := make([]wireguard.Peer, 0, len(wg.Peers))
+			for i, pe := range wg.Peers {
+				psk := ""
+				if !pe.ClearPresharedKey {
+					psk = pe.PresharedKey
+					if psk == "" && i < len(cfg.Peers) {
+						psk = cfg.Peers[i].PresharedKey
+					}
+				}
+				peers = append(peers, wireguard.Peer{
+					PublicKey:           pe.PublicKey,
+					PresharedKey:        psk,
+					Endpoint:            pe.Endpoint,
+					AllowedIPs:          append([]string(nil), pe.AllowedIPs...),
+					PersistentKeepalive: pe.PersistentKeepalive,
+				})
+			}
+			cfg.Peers = peers
+		}
+	}
+
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		name = rec.Name
+	}
+	provider := strings.TrimSpace(in.Provider)
+	if provider == "" {
+		provider = rec.Provider
+	}
+	protocol := strings.ToLower(strings.TrimSpace(in.Protocol))
+	if protocol == "" {
+		protocol = rec.Protocol
+	}
+	driver, ok := m.drivers[protocol]
+	if !ok {
+		return ProfileView{}, fmt.Errorf("unsupported protocol %q", protocol)
+	}
+	profile := Profile{ID: id, Name: name, Protocol: protocol, WG: cfg}
+	if err := driver.Validate(profile); err != nil {
+		return ProfileView{}, fmt.Errorf("invalid profile: %w", err)
+	}
+
+	payload, err := json.Marshal(cfg)
+	if err != nil {
+		return ProfileView{}, fmt.Errorf("encode profile: %w", err)
+	}
+	sealed, err := m.box.Seal(payload)
+	if err != nil {
+		return ProfileView{}, fmt.Errorf("encrypt profile: %w", err)
+	}
+
+	rec.Name = name
+	rec.Provider = provider
+	rec.Protocol = protocol
+	rec.ConfigEnc = sealed
+	if err := m.store.UpdateProfile(ctx, rec); err != nil {
+		if strings.Contains(err.Error(), "UNIQUE") {
+			return ProfileView{}, fmt.Errorf("a profile named %q already exists", name)
+		}
+		return ProfileView{}, err
+	}
+
+	// Rewrite the interface config so policy routing keeps resolving it (down).
+	if _, perr := driver.Prepare(ctx, profile); perr != nil {
+		return ProfileView{}, fmt.Errorf("rewrite interface: %w", perr)
+	}
+	_ = m.store.AppendEvent(ctx, "profile.updated", fmt.Sprintf(`{"id":%q,"name":%q}`, id, name))
+
+	saved, err := m.store.GetProfile(ctx, id)
+	if err != nil {
+		return ProfileView{}, err
+	}
+	view, _, err := m.view(saved)
 	return view, err
 }
 
@@ -449,12 +599,13 @@ func (m *Manager) view(rec storage.ProfileRecord) (ProfileView, wireguard.Config
 		CreatedAt:  rec.CreatedAt,
 		UpdatedAt:  rec.UpdatedAt,
 	}
-	for _, p := range safe.Peers {
+	for i, p := range safe.Peers {
 		view.Peers = append(view.Peers, PeerView{
 			PublicKey:           p.PublicKey,
 			Endpoint:            p.Endpoint,
 			AllowedIPs:          p.AllowedIPs,
 			PersistentKeepalive: p.PersistentKeepalive,
+			HasPresharedKey:     i < len(cfg.Peers) && cfg.Peers[i].PresharedKey != "",
 		})
 	}
 	return view, cfg, nil

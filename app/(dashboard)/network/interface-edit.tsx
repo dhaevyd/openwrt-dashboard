@@ -92,7 +92,7 @@ export function InterfaceEdit({ iface }: { iface: InterfaceConfig }) {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
           onClick={(e) => e.target === e.currentTarget && setOpen(false)}
         >
-          <div className="w-full max-w-md bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl p-6 mx-4">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl p-6 mx-4">
             <div className="flex items-center justify-between mb-5">
               <h3 className="text-base font-semibold">
                 Edit interface <span className="font-mono text-indigo-400">{iface.section}</span>
@@ -113,7 +113,7 @@ export function InterfaceEdit({ iface }: { iface: InterfaceConfig }) {
                 <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Device</label>
                 <input value={form.device} onChange={set("device")} placeholder="br-lan / eth0.2" className={inputCls} />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">IPv4 address</label>
                   <input value={form.ipaddr} onChange={set("ipaddr")} placeholder="192.168.2.1/24" className={inputCls} />

@@ -1,14 +1,18 @@
 import { ubus, adguard } from "@/lib/router";
+import { getDashboardSettings } from "@/lib/settings";
 import { OverviewClient } from "./overview-client";
 
 export default async function OverviewPage() {
-  const [board, info, interfaces, wifi1, wifi2, agStats, hints, agRewrites, tempRaw, mountPoints, wanStats] =
+  const { name: routerName } = await getDashboardSettings();
+  const [board, info, interfaces, wifi1, wifi2, wifiStat1, wifiStat2, agStats, hints, agRewrites, tempRaw, mountPoints, wanStats] =
     await Promise.all([
       ubus("system", "board").catch(() => null),
       ubus("system", "info").catch(() => null),
       ubus("network.interface", "dump").catch(() => null),
       ubus("iwinfo", "info", { device: "phy1-ap0" }).catch(() => null),
       ubus("iwinfo", "info", { device: "phy0-ap0" }).catch(() => null),
+      ubus("network.device", "status", { name: "phy1-ap0" }).catch(() => null),
+      ubus("network.device", "status", { name: "phy0-ap0" }).catch(() => null),
       adguard("/control/stats").catch(() => null),
       ubus("luci-rpc", "getHostHints", {}).catch(() => null),
       adguard("/control/rewrite/list").catch(() => null),
@@ -30,10 +34,14 @@ export default async function OverviewPage() {
 
   return (
     <OverviewClient
+      routerName={routerName}
       initial={{
         board, info, wan,
         wanCounters,
-        wifi: [wifi1, wifi2].filter(Boolean),
+        wifi: [
+          wifi1 ? { ...wifi1, dev: "phy1-ap0", stats: wifiStat1?.statistics } : null,
+          wifi2 ? { ...wifi2, dev: "phy0-ap0", stats: wifiStat2?.statistics } : null,
+        ].filter(Boolean),
         agStats,
         agRewrites,
         hints,

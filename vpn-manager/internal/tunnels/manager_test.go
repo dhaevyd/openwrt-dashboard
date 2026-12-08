@@ -62,7 +62,7 @@ func TestCreateListGetDelete(t *testing.T) {
 	if created.ID == "" || created.Interface == "" {
 		t.Fatalf("bad created profile: %+v", created)
 	}
-	if created.Protocol != "wireguard" || created.Provider != "custom" {
+	if created.Protocol != "wireguard" || created.Provider != "wireguard" {
 		t.Fatalf("defaults not applied: %+v", created)
 	}
 

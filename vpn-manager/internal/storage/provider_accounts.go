@@ -73,6 +73,24 @@ func (s *Store) GetProviderAccount(ctx context.Context, id string) (ProviderAcco
 	return r, nil
 }
 
+// UpdateProviderAccount rewrites label, notes and encrypted credentials.
+func (s *Store) UpdateProviderAccount(ctx context.Context, r ProviderAccountRecord) error {
+	r.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE provider_accounts SET label = ?, notes = ?, credentials_enc = ?, updated_at = ? WHERE id = ?`,
+		r.Label, r.Notes, r.CredentialsEnc, r.UpdatedAt, r.ID)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return fmt.Errorf("a provider labelled %q already exists", r.Label)
+		}
+		return fmt.Errorf("update provider account: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // DeleteProviderAccount removes a provider account.
 func (s *Store) DeleteProviderAccount(ctx context.Context, id string) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM provider_accounts WHERE id = ?`, id)

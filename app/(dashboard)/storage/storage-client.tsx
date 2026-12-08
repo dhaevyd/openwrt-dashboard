@@ -1,35 +1,9 @@
 "use client";
-import { useState } from "react";
-import { HardDrive, ChevronDown, ChevronRight, Layers, ExternalLink, Usb } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { HardDrive, ChevronDown, ChevronRight, Layers, ExternalLink, Usb, RefreshCw } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-
-export type MountPoint = {
-  target: string;
-  device: string;
-  fs: string;
-  used: number;
-  free: number;
-  size: number;
-  percent: number;
-};
-
-export type BlockDevice = {
-  dev: string;
-  vendor?: string;
-  model?: string;
-  size?: number;
-  removable?: boolean;
-};
-
-export type UsbDevice = {
-  name?: string;
-  product?: string;
-  vendor?: string;
-  id?: string;
-  /** block device path e.g. /dev/sda */
-  dev?: string;
-};
+import type { MountPoint, BlockDevice, UsbDevice, StorageData } from "@/lib/storage";
 
 function fmt(bytes: number): string {
   if (bytes === 0) return "0 B";
@@ -99,7 +73,7 @@ function UnmountedUsbRow({ usb }: { usb: UsbDevice }) {
           {usb.id && <div className="text-xs text-[var(--foreground-muted)] font-mono">{usb.id}</div>}
         </div>
       </div>
-      <Badge variant="muted" className="text-[10px] shrink-0">not mounted</Badge>
+      <Badge variant="muted" className="text-[10px] shrink-0">physical drive</Badge>
     </div>
   );
 }
@@ -126,7 +100,7 @@ function GroupSection({ group, defaultOpen }: { group: Group; defaultOpen: boole
   return (
     <div>
       <button onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between gap-3 px-1 py-2 group">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <Chevron className="w-3.5 h-3.5 text-[var(--foreground-muted)] group-hover:text-[var(--foreground)] transition-colors shrink-0" />
           <span className="flex items-center gap-1.5 text-sm font-medium text-[var(--foreground)]">
             {group.icon}
@@ -137,8 +111,8 @@ function GroupSection({ group, defaultOpen }: { group: Group; defaultOpen: boole
           </span>
         </div>
         {!group.empty && (
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="hidden sm:flex items-center gap-2">
+          <div className="hidden sm:flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2">
               <div className="w-24 h-1.5 rounded-full bg-white/10 overflow-hidden">
                 <div className={`h-full rounded-full ${barColor(group.pct)}`} style={{ width: `${Math.min(group.pct, 100)}%` }} />
               </div>
@@ -153,6 +127,19 @@ function GroupSection({ group, defaultOpen }: { group: Group; defaultOpen: boole
 
       {open && (
         <div className="mt-2 space-y-2 pl-5">
+          {!group.empty && (
+            <div className="sm:hidden rounded-lg border border-[var(--border)] bg-white/[0.02] px-3 py-2 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-[var(--foreground-muted)]">{group.pct}% used</span>
+                <span className="text-[var(--foreground-muted)]">
+                  <span className="text-[var(--foreground)] font-medium">{fmt(group.totalFree)}</span> free of {fmt(group.totalSize)}
+                </span>
+              </div>
+              <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <div className={`h-full rounded-full ${barColor(group.pct)}`} style={{ width: `${Math.min(group.pct, 100)}%` }} />
+              </div>
+            </div>
+          )}
           {group.empty && <p className="text-xs text-[var(--foreground-muted)] py-1">Nothing here.</p>}
           {group.mounts.map((m) => (
             <MountRow key={m.target} m={m} usbInfo={group.usbByDevice.get(m.device)} />
@@ -205,15 +192,36 @@ function BlockSection({ devices }: { devices: BlockDevice[] }) {
   );
 }
 
-export function StorageClient({
-  mounts,
-  blockDevices,
-  usbDevices,
-}: {
-  mounts: MountPoint[];
-  blockDevices: BlockDevice[];
-  usbDevices: UsbDevice[];
-}) {
+export function StorageClient({ initial }: { initial: StorageData }) {
+  const [data, setData] = useState<StorageData>(initial);
+  const [updatedAt, setUpdatedAt] = useState<Date>(new Date());
+  const [loading, setLoading] = useState(false);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  async function refresh() {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/router/storage", { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      setData({ mounts: json.mounts, blockDevices: json.blockDevices, usbDevices: json.usbDevices });
+      setUpdatedAt(new Date());
+    } catch {
+      // keep last good snapshot on transient errors
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    timer.current = setInterval(refresh, 15000);
+    return () => {
+      if (timer.current) clearInterval(timer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const { mounts, blockDevices, usbDevices } = data;
   const systemFs = new Set(["tmpfs", "overlayfs", "rootfs", "proc", "sysfs", "devtmpfs", "debugfs", "cgroup", "none"]);
   const systemPrefixes = ["/rom", "/overlay", "/tmp", "/dev", "/sys", "/proc"];
 
@@ -272,7 +280,17 @@ export function StorageClient({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Storage</h1>
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="text-2xl font-semibold">Storage</h1>
+          <button
+            onClick={refresh}
+            disabled={loading}
+            className="flex items-center gap-1.5 text-xs text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors disabled:opacity-50 shrink-0 mt-1"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            {updatedAt.toLocaleTimeString()}
+          </button>
+        </div>
         <p className="text-sm text-[var(--foreground-muted)] mt-0.5">
           Disks, mount points and connected USB devices
         </p>
@@ -281,9 +299,9 @@ export function StorageClient({
       {/* Total summary */}
       {mounts.length > 0 && (
         <Card className="p-4 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium text-[var(--foreground)]">Total across all mounts</span>
-            <div className="flex items-center gap-3 text-sm">
+            <div className="flex flex-wrap items-center gap-3 text-sm">
               <span className="text-[var(--foreground-muted)]">{fmt(allStats.totalUsed)} used</span>
               <span className="font-semibold text-[var(--foreground)]">{fmt(allStats.totalFree)} free</span>
               <span className="text-[var(--foreground-muted)]">of {fmt(allStats.totalSize)}</span>
@@ -304,7 +322,7 @@ export function StorageClient({
       {/* Mount groups */}
       <Card className="p-4 divide-y divide-[var(--border)]">
         {groups.map((g, i) => (
-          <div key={g.id} className={i > 0 ? "pt-1" : ""}>
+          <div key={g.id} className={i > 0 ? "pt-4" : ""}>
             <GroupSection group={g} defaultOpen={!g.empty} />
           </div>
         ))}

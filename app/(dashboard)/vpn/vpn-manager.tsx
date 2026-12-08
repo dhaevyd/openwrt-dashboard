@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import {
   Lock, Key, Clock, ArrowDown, ArrowUp, Square, Trash2, Plus, X,
-  RefreshCw, Upload, AlertTriangle, CheckCircle, Loader2, Timer,
+  Upload, AlertTriangle, CheckCircle, Loader2, Timer,
   Pencil, ChevronDown,
 } from "lucide-react";
 import type { PolicyView, DeviceView } from "./routing-panel";
@@ -15,6 +15,7 @@ export type PeerView = {
   endpoint?: string;
   allowed_ips?: string[];
   persistent_keepalive?: number;
+  has_preshared_key?: boolean;
 };
 
 export type ProfileView = {
@@ -54,14 +55,6 @@ export type ConnectionView = {
   up?: boolean;
   uptime_seconds?: number;
   peer_stats?: PeerStats[];
-};
-
-type DaemonStatus = {
-  version?: string;
-  schema_version?: number;
-  protocols_supported?: string[];
-  routing?: string;
-  note?: string;
 };
 
 type PreflightItem = {
@@ -142,7 +135,6 @@ const selectBase =
   "w-full appearance-none bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 pr-8 text-sm focus:outline-none focus:border-indigo-500";
 
 export function VpnManager({
-  status,
   initialProfiles,
   initialConnections,
   initialPolicies,
@@ -150,7 +142,6 @@ export function VpnManager({
   providers = [],
   error: initialError,
 }: {
-  status: DaemonStatus;
   initialProfiles: ProfileView[];
   initialConnections: ConnectionView[];
   initialPolicies: PolicyView[];
@@ -178,7 +169,21 @@ export function VpnManager({
 
   // Tunnel edit modal
   const [editProfile, setEditProfile] = useState<ProfileView | null>(null);
-  const [editForm, setEditForm] = useState({ name: "", provider: "", config: "" });
+  const [editForm, setEditForm] = useState({
+    name: "",
+    provider: "",
+    config: "",
+    addresses: "",
+    listenPort: "",
+    dns: "",
+    mtu: "",
+    peerPublicKey: "",
+    peerEndpoint: "",
+    allowedIPs: "",
+    keepalive: "",
+    hasPsk: false,
+    psk: "",
+  });
   const [editUploading, setEditUploading] = useState(false);
 
   // Pre-flight (triggered before connecting a tunnel for a device)
@@ -365,8 +370,23 @@ export function VpnManager({
   };
 
   function openEdit(p: ProfileView) {
+    const peer = p.peers?.[0];
     setEditProfile(p);
-    setEditForm({ name: p.name, provider: p.provider ?? "", config: "" });
+    setEditForm({
+      name: p.name,
+      provider: p.provider ?? "",
+      config: "",
+      addresses: (p.addresses ?? []).join(", "),
+      listenPort: p.listen_port ? String(p.listen_port) : "",
+      dns: (p.dns ?? []).join(", "),
+      mtu: p.mtu ? String(p.mtu) : "",
+      peerPublicKey: peer?.public_key ?? "",
+      peerEndpoint: peer?.endpoint ?? "",
+      allowedIPs: (peer?.allowed_ips ?? []).join(", "),
+      keepalive: peer?.persistent_keepalive ? String(peer.persistent_keepalive) : "",
+      hasPsk: Boolean(peer?.has_preshared_key),
+      psk: "",
+    });
   }
 
   async function handleEditFile(file: File | null | undefined) {
@@ -385,12 +405,33 @@ export function VpnManager({
     withBusy("edit", async () => {
       if (!editProfile) return;
       if (!editForm.name.trim()) throw new Error("Tunnel name is required");
+      const split = (v: string) => v.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
+      const replaceConfig = editForm.config.trim();
       await api(`profiles/${editProfile.id}`, {
         method: "PATCH",
         body: JSON.stringify({
           name: editForm.name.trim(),
-          provider: editForm.provider || "custom",
-          ...(editForm.config.trim() ? { config: editForm.config } : {}),
+          ...(editForm.provider ? { provider: editForm.provider } : {}),
+          ...(replaceConfig
+            ? { config: editForm.config }
+            : {
+                wireguard: {
+                  addresses: split(editForm.addresses),
+                  dns: split(editForm.dns),
+                  listen_port: Number(editForm.listenPort) || 0,
+                  mtu: Number(editForm.mtu) || 0,
+                  peers: [
+                    {
+                      public_key: editForm.peerPublicKey.trim(),
+                      preshared_key: editForm.psk.trim(),
+                      clear_preshared_key: !editForm.hasPsk,
+                      endpoint: editForm.peerEndpoint.trim(),
+                      allowed_ips: split(editForm.allowedIPs),
+                      persistent_keepalive: Number(editForm.keepalive) || 0,
+                    },
+                  ],
+                },
+              }),
         }),
       });
       setEditProfile(null);
@@ -418,7 +459,7 @@ export function VpnManager({
         body: JSON.stringify({
           name: importForm.name.trim(),
           protocol: "wireguard",
-          provider: importForm.provider || "custom",
+          ...(importForm.provider ? { provider: importForm.provider } : {}),
           config: importForm.config,
         }),
       });
@@ -475,30 +516,6 @@ export function VpnManager({
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">VPN</h1>
-          <p className="text-sm text-[var(--foreground-muted)] mt-0.5">
-            WireGuard tunnels · per-device policy routing · pbr
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap justify-end">
-          <Badge variant={status.version ? "success" : "danger"}>
-            {status.version ? `daemon ${status.version}` : "daemon offline"}
-          </Badge>
-          {status.schema_version !== undefined && <Badge variant="muted">schema v{status.schema_version}</Badge>}
-          <Badge variant="accent">{(status.protocols_supported ?? ["wireguard"]).join(" · ")}</Badge>
-          <button
-            onClick={() => void loadAll()}
-            className="text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors"
-            title="Refresh"
-          >
-            <RefreshCw className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
       {error && (
         <div className="rounded-lg border border-red-500/40 bg-red-500/5 px-4 py-3 text-sm text-red-400">{error}</div>
       )}
@@ -547,7 +564,7 @@ export function VpnManager({
         </button>
       </div>
 
-      <Card className="p-0 overflow-hidden">
+      <Card className="p-0 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[var(--border)]">
@@ -786,54 +803,187 @@ export function VpnManager({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
           onClick={(e) => e.target === e.currentTarget && setEditProfile(null)}
         >
-          <div className="w-full max-w-2xl bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl p-6">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl p-6">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-semibold">Edit tunnel</h3>
               <button onClick={() => setEditProfile(null)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]"><X className="w-4 h-4" /></button>
             </div>
 
-            <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Provider</label>
-            <div className="relative mb-4">
-              <select
-                value={editForm.provider}
-                onChange={(e) => setEditForm((f) => ({ ...f, provider: e.target.value }))}
-                className={selectBase}
-              >
-                {readyProviders.length === 0 && <option value="">no tunnel-ready provider</option>}
-                {readyProviders.map((p) => <option key={p.id} value={p.label}>{p.label}</option>)}
-                {editForm.provider && !readyProviders.find((p) => p.label === editForm.provider) && (
-                  <option value={editForm.provider}>{editForm.provider}</option>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+              <div>
+                <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Provider</label>
+                <div className="relative">
+                  <select
+                    value={editForm.provider}
+                    onChange={(e) => setEditForm((f) => ({ ...f, provider: e.target.value }))}
+                    className={selectBase}
+                  >
+                    {readyProviders.length === 0 && <option value="">no tunnel-ready provider</option>}
+                    {readyProviders.map((p) => <option key={p.id} value={p.label}>{p.label}</option>)}
+                    {editForm.provider && !readyProviders.find((p) => p.label === editForm.provider) && (
+                      <option value={editForm.provider}>{editForm.provider}</option>
+                    )}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-[1.375rem] top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--foreground-muted)]" />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Tunnel name</label>
+                <input
+                  value={editForm.name}
+                  onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
+                  className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-sm focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+            </div>
+
+            {/* Interface */}
+            <div className="rounded-xl border border-[var(--border)] p-3 mb-3 space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-indigo-400">Interface</p>
+              <div>
+                <label className="text-xs text-[var(--foreground-muted)] block mb-1">Public key</label>
+                <input
+                  readOnly
+                  value={editProfile.public_key ?? ""}
+                  className="w-full bg-white/5 border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono text-[var(--foreground-muted)] cursor-default focus:outline-none"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-[var(--foreground-muted)] block mb-1">Addresses</label>
+                  <input
+                    value={editForm.addresses}
+                    onChange={(e) => setEditForm((f) => ({ ...f, addresses: e.target.value }))}
+                    placeholder="10.2.0.2/32, fd00::2/128"
+                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-[var(--foreground-muted)] block mb-1">Listen port</label>
+                  <input
+                    type="number"
+                    value={editForm.listenPort}
+                    onChange={(e) => setEditForm((f) => ({ ...f, listenPort: e.target.value }))}
+                    placeholder="51820"
+                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-[var(--foreground-muted)] block mb-1">DNS</label>
+                  <input
+                    value={editForm.dns}
+                    onChange={(e) => setEditForm((f) => ({ ...f, dns: e.target.value }))}
+                    placeholder="1.1.1.1"
+                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-[var(--foreground-muted)] block mb-1">MTU</label>
+                  <input
+                    type="number"
+                    value={editForm.mtu}
+                    onChange={(e) => setEditForm((f) => ({ ...f, mtu: e.target.value }))}
+                    placeholder="1420"
+                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Peer */}
+            <div className="rounded-xl border border-[var(--border)] p-3 mb-3 space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-indigo-400">Peer</p>
+              <div>
+                <label className="text-xs text-[var(--foreground-muted)] block mb-1">Public key</label>
+                <input
+                  value={editForm.peerPublicKey}
+                  onChange={(e) => setEditForm((f) => ({ ...f, peerPublicKey: e.target.value }))}
+                  className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={editForm.hasPsk}
+                  onChange={(e) => setEditForm((f) => ({ ...f, hasPsk: e.target.checked, psk: e.target.checked ? f.psk : "" }))}
+                  className="w-3.5 h-3.5 rounded accent-indigo-500"
+                />
+                Preshared key
+                {editProfile.peers?.[0]?.has_preshared_key && !editForm.hasPsk && (
+                  <span className="text-[10px] text-amber-400">will be cleared</span>
                 )}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-[1.375rem] top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--foreground-muted)]" />
-            </div>
-
-            <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Tunnel name</label>
-            <input
-              value={editForm.name}
-              onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
-              className="w-full mb-4 bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-sm focus:outline-none focus:border-indigo-500"
-            />
-
-            <div className="flex items-center justify-between gap-2 mb-1">
-              <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Replace config (optional)</label>
-              <label className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 cursor-pointer transition-colors">
-                <Upload className="w-3.5 h-3.5" />
-                {editUploading ? "reading…" : "upload new .conf"}
-                <input type="file" accept=".conf,.txt,text/plain" className="hidden" onChange={(e) => void handleEditFile(e.target.files?.[0])} />
               </label>
+              {editForm.hasPsk && (
+                <div>
+                  <label className="text-xs text-[var(--foreground-muted)] block mb-1">
+                    Preshared key {editProfile.peers?.[0]?.has_preshared_key ? "(leave blank to keep current)" : ""}
+                  </label>
+                  <input
+                    type="password"
+                    value={editForm.psk}
+                    onChange={(e) => setEditForm((f) => ({ ...f, psk: e.target.value }))}
+                    placeholder="••••••••"
+                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-[var(--foreground-muted)] block mb-1">Endpoint</label>
+                  <input
+                    value={editForm.peerEndpoint}
+                    onChange={(e) => setEditForm((f) => ({ ...f, peerEndpoint: e.target.value }))}
+                    placeholder="vpn.example.com:51820"
+                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-[var(--foreground-muted)] block mb-1">Persistent keepalive</label>
+                  <input
+                    type="number"
+                    value={editForm.keepalive}
+                    onChange={(e) => setEditForm((f) => ({ ...f, keepalive: e.target.value }))}
+                    placeholder="25"
+                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs text-[var(--foreground-muted)] block mb-1">Allowed IPs</label>
+                <input
+                  value={editForm.allowedIPs}
+                  onChange={(e) => setEditForm((f) => ({ ...f, allowedIPs: e.target.value }))}
+                  placeholder="0.0.0.0/0, ::/0"
+                  className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
+                />
+                <p className="text-[10px] text-[var(--foreground-muted)] mt-1">
+                  Networks routed through this tunnel. Device assignment (scope) is set in Step 2 before the tunnel can be enabled.
+                </p>
+              </div>
             </div>
-            <textarea
-              value={editForm.config}
-              onChange={(e) => setEditForm((f) => ({ ...f, config: e.target.value }))}
-              rows={10}
-              spellCheck={false}
-              placeholder={"Leave empty to keep the existing config unchanged.\n\n[Interface]\nPrivateKey = ...\n\n[Peer]\nPublicKey = ..."}
-              className="w-full mt-1 bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-2 text-xs font-mono focus:outline-none focus:border-indigo-500"
-            />
-            <p className="text-[11px] text-[var(--foreground-muted)] mt-2">Leave blank to only rename or re-assign the provider.</p>
 
-            <div className="flex items-center justify-end gap-2 mt-5">
+            <details className="mb-2">
+              <summary className="text-xs text-[var(--foreground-muted)] cursor-pointer hover:text-[var(--foreground)]">Advanced: replace full config</summary>
+              <div className="flex items-center justify-between gap-2 mt-2 mb-1">
+                <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">WireGuard config (.conf)</label>
+                <label className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 cursor-pointer transition-colors">
+                  <Upload className="w-3.5 h-3.5" />
+                  {editUploading ? "reading…" : "upload new .conf"}
+                  <input type="file" accept=".conf,.txt,text/plain" className="hidden" onChange={(e) => void handleEditFile(e.target.files?.[0])} />
+                </label>
+              </div>
+              <textarea
+                value={editForm.config}
+                onChange={(e) => setEditForm((f) => ({ ...f, config: e.target.value }))}
+                rows={8}
+                spellCheck={false}
+                placeholder={"Leave empty to use the fields above.\n\n[Interface]\nPrivateKey = ...\n\n[Peer]\nPublicKey = ..."}
+                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-2 text-xs font-mono focus:outline-none focus:border-indigo-500"
+              />
+              <p className="text-[11px] text-[var(--foreground-muted)] mt-1">If filled, this replaces the structured fields above.</p>
+            </details>
+
+            <div className="flex items-center justify-end gap-2 mt-4">
               <button onClick={() => setEditProfile(null)} className="text-sm px-3 py-1.5 rounded text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors">Cancel</button>
               <button onClick={() => void updateProfile()} disabled={busy === "edit"} className="text-sm bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-1.5 rounded disabled:opacity-50 transition-colors">
                 {busy === "edit" ? "Saving…" : "Save changes"}

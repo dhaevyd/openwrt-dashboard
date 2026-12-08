@@ -63,7 +63,7 @@ func (s *Service) Create(ctx context.Context, in NewAccountInput) (AccountView, 
 		return AccountView{}, fmt.Errorf("label is required")
 	}
 	if kind == "" {
-		kind = "custom"
+		kind = "wireguard"
 	}
 
 	adapter, found := Find(kind)
@@ -109,6 +109,54 @@ func (s *Service) Create(ctx context.Context, in NewAccountInput) (AccountView, 
 	}
 	_ = s.store.AppendEvent(ctx, "provider.added", fmt.Sprintf(`{"id":%q,"kind":%q,"label":%q}`, id, kind, label))
 	s.log.Info("provider account registered", "kind", kind, "label", label)
+
+	saved, err := s.store.GetProviderAccount(ctx, id)
+	if err != nil {
+		return AccountView{}, err
+	}
+	return toView(saved), nil
+}
+
+// Update edits a provider account. Only label, notes and (optionally) login
+// credentials change; the kind stays fixed so existing tunnels keep resolving.
+func (s *Service) Update(ctx context.Context, id string, in NewAccountInput) (AccountView, error) {
+	rec, err := s.store.GetProviderAccount(ctx, id)
+	if err != nil {
+		return AccountView{}, err
+	}
+	label := strings.TrimSpace(in.Label)
+	if label == "" {
+		label = rec.Label
+	}
+	adapter, found := Find(rec.Kind)
+	if !found {
+		return AccountView{}, fmt.Errorf("unknown provider kind %q", rec.Kind)
+	}
+
+	// Replace credentials only when new login material is supplied.
+	enc := rec.CredentialsEnc
+	if in.Username != "" || in.Password != "" {
+		if !adapter.Capabilities().Login {
+			return AccountView{}, fmt.Errorf("provider %q does not support credentials", rec.Kind)
+		}
+		payload, merr := json.Marshal(Credentials{Username: in.Username, Password: in.Password})
+		if merr != nil {
+			return AccountView{}, fmt.Errorf("encode credentials: %w", merr)
+		}
+		enc, err = s.box.Seal(payload)
+		if err != nil {
+			return AccountView{}, fmt.Errorf("encrypt credentials: %w", err)
+		}
+	}
+
+	rec.Label = label
+	rec.Notes = strings.TrimSpace(in.Notes)
+	rec.CredentialsEnc = enc
+	if err := s.store.UpdateProviderAccount(ctx, rec); err != nil {
+		return AccountView{}, err
+	}
+	_ = s.store.AppendEvent(ctx, "provider.updated", fmt.Sprintf(`{"id":%q,"label":%q}`, id, label))
+	s.log.Info("provider account updated", "kind", rec.Kind, "label", label)
 
 	saved, err := s.store.GetProviderAccount(ctx, id)
 	if err != nil {

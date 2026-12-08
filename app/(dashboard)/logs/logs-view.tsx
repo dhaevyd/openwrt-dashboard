@@ -122,7 +122,7 @@ export function LogsView({
 
       {/* DNS Log */}
       {tab === "dns" && (
-        <Card className="p-0 overflow-hidden">
+        <Card className="p-0 overflow-x-auto">
           <table className="w-full table-fixed text-sm">
             <colgroup>
               <col className="w-20 sm:w-24" />
@@ -170,7 +170,7 @@ export function LogsView({
 
       {/* Processes */}
       {tab === "processes" && (
-        <Card className="p-0 overflow-hidden">
+        <Card className="p-0 overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-[var(--border)]">
@@ -216,7 +216,7 @@ export function LogsView({
 
       {/* Connections */}
       {tab === "connections" && (
-        <Card className="p-0 overflow-hidden">
+        <Card className="p-0 overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-[var(--border)]">

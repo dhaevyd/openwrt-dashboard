@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { clsx } from "clsx";
 import {
   LayoutDashboard, Users, Network, Shield, ShieldAlert, Wifi,
@@ -24,12 +24,28 @@ const nav = [
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-const ROUTER_NAME = process.env.NEXT_PUBLIC_ROUTER_NAME || "d4rknetwork";
-
-export function Sidebar() {
+export function Sidebar({ routerName = "d4rknetwork" }: { routerName?: string }) {
   const path = usePathname();
+  const router = useRouter();
   const { theme, toggle } = useTheme();
   const [open, setOpen] = useState(false);
+
+  // Warm the RSC payload for every page after first paint so navigation feels
+  // instant ("preload the next slides" behaviour). Staggered to avoid a burst.
+  useEffect(() => {
+    const hrefs = nav.map((n) => n.href);
+    let i = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const step = () => {
+      if (i >= hrefs.length) return;
+      const href = hrefs[i++];
+      if (href !== path) router.prefetch(href);
+      timer = setTimeout(step, 700);
+    };
+    timer = setTimeout(step, 1500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const NavLinks = ({ onClick }: { onClick?: () => void }) => (
     <>
@@ -63,7 +79,7 @@ export function Sidebar() {
           <div className="w-7 h-7 rounded-lg bg-indigo-500/20 flex items-center justify-center">
             <Router className="w-4 h-4 text-indigo-400" />
           </div>
-          <span className="text-sm font-semibold text-[var(--foreground)]">{ROUTER_NAME}</span>
+          <span className="text-sm font-semibold text-[var(--foreground)]">{routerName}</span>
         </Link>
         <div className="flex items-center gap-2">
           <button
@@ -102,7 +118,7 @@ export function Sidebar() {
               <Router className="w-4 h-4 text-indigo-400" />
             </div>
             <div>
-              <div className="text-sm font-semibold text-[var(--foreground)]">{ROUTER_NAME}</div>
+              <div className="text-sm font-semibold text-[var(--foreground)]">{routerName}</div>
             </div>
           </Link>
           <button
@@ -128,7 +144,7 @@ export function Sidebar() {
             <Router className="w-4 h-4 text-indigo-400" />
           </div>
           <div>
-            <div className="text-sm font-semibold text-[var(--foreground)]">{ROUTER_NAME}</div>
+            <div className="text-sm font-semibold text-[var(--foreground)]">{routerName}</div>
           </div>
         </Link>
 

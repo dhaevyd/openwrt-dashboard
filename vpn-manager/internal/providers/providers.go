@@ -58,25 +58,7 @@ var all = []Provider{
 	},
 	adapter{
 		name:        "protonvpn",
-		description: "ProtonVPN account — config generation pending",
-		protocol:    "wireguard",
-		tunnelReady: false,
-		caps: Capabilities{
-			Login: true, ServerDiscovery: true, ConfigGeneration: true, CredentialRefresh: true,
-		},
-	},
-	adapter{
-		name:        "windscribe",
-		description: "Windscribe account — config generation pending",
-		protocol:    "wireguard",
-		tunnelReady: false,
-		caps: Capabilities{
-			Login: true, ServerDiscovery: true, ConfigGeneration: true, CredentialRefresh: true,
-		},
-	},
-	adapter{
-		name:        "custom",
-		description: "Anything else — you paste or upload the config",
+		description: "ProtonVPN — import a WireGuard config from account.protonvpn.com",
 		protocol:    "wireguard",
 		tunnelReady: true,
 		caps:        Capabilities{ConfigImport: true},

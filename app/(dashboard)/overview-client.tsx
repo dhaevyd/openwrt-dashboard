@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { BandwidthSparkline } from "@/components/bandwidth-sparkline";
+import { AdGuardHistory } from "@/components/adguard-history";
+import { MemoryModal } from "@/components/memory-modal";
 import { StatRow } from "@/components/dashboard/stat-row";
 import { StorageRows } from "@/components/dashboard/storage-rows";
 import {
@@ -92,7 +94,8 @@ function deriveStats(d: OverviewData) {
   return { memTotal, memUsed, memPct, load1, clientCount, agStats, blockedPct, rewriteCount, cpuTempC, cpuTempBarColor, cpuTempHint, storageMounts };
 }
 
-export function OverviewClient({ initial }: { initial: OverviewData }) {
+export function OverviewClient({ initial, routerName }: { initial: OverviewData; routerName: string }) {
+  const [memOpen, setMemOpen] = useState(false);
   const [data, setData] = useState(initial);
   const [loading, setLoading] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
@@ -140,7 +143,7 @@ export function OverviewClient({ initial }: { initial: OverviewData }) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-[var(--foreground)]">
-            {process.env.NEXT_PUBLIC_ROUTER_NAME || "d4rknetwork"}
+            {routerName}
           </h1>
           <p className="text-sm text-[var(--foreground-muted)] mt-0.5">
             {[board?.model, board?.release ? `${board.release.distribution ?? "OpenWrt"} ${board.release.version ?? ""}`.trim() : null]
@@ -169,7 +172,9 @@ export function OverviewClient({ initial }: { initial: OverviewData }) {
                 className="appearance-none text-xs pl-2.5 pr-6 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground-muted)] hover:border-indigo-500/50 focus:outline-none focus:border-indigo-500 cursor-pointer transition-colors"
               >
                 {INTERVALS.map(({ label }) => (
-                  <option key={label} value={label}>{label === "Manual" ? "Manual" : `Every ${label}`}</option>
+                  <option key={label} value={label}>
+                    {label === "Manual" || label === "Live" ? label : `Every ${label}`}
+                  </option>
                 ))}
               </select>
               <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[var(--foreground-muted)]" />
@@ -194,7 +199,8 @@ export function OverviewClient({ initial }: { initial: OverviewData }) {
               value={s.load1} barPct={(parseFloat(s.load1) / 4) * 100} barColor="bg-indigo-500" />
             <StatRow icon={<MemoryStick className="w-4 h-4" />} label="Memory"
               hint={`${fmt(s.memUsed)} / ${fmt(s.memTotal)}`} value={`${s.memPct}%`}
-              barPct={s.memPct} barColor={s.memPct > 80 ? "bg-red-500" : s.memPct > 60 ? "bg-amber-500" : "bg-indigo-500"} />
+              barPct={s.memPct} barColor={s.memPct > 80 ? "bg-red-500" : s.memPct > 60 ? "bg-amber-500" : "bg-indigo-500"}
+              onClick={() => setMemOpen(true)} />
             <StatRow icon={<Users className="w-4 h-4" />} label="Clients" hint="Online devices"
               value={s.clientCount} href="/clients" />
             <StatRow icon={<Shield className="w-4 h-4" />} label="DNS Blocked"
@@ -269,18 +275,22 @@ export function OverviewClient({ initial }: { initial: OverviewData }) {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-[var(--foreground-muted)]">Queries today</span>
-                  <span className="text-sm font-semibold">{agStats.num_dns_queries?.toLocaleString()}</span>
+                  <span className="text-sm font-semibold text-green-400">{agStats.num_dns_queries?.toLocaleString()}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-[var(--foreground-muted)]">Blocked</span>
-                  <span className="text-sm text-green-400 font-semibold">
+                  <span className="text-sm text-red-400 font-semibold">
                     {agStats.num_blocked_filtering?.toLocaleString()} ({s.blockedPct}%)
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-[var(--foreground-muted)]">Avg response</span>
-                  <span className="text-sm font-mono">{agStats.avg_processing_time?.toFixed(0) ?? "—"} ms</span>
+                  <span className="text-sm font-mono text-amber-400">{agStats.avg_processing_time?.toFixed(0) ?? "—"} ms</span>
                 </div>
+                <AdGuardHistory
+                  queries={agStats.dns_queries ?? []}
+                  blocked={agStats.blocked_filtering ?? []}
+                />
               </div>
             ) : (
               <div className="flex items-center gap-2 text-[var(--foreground-muted)]">
@@ -320,6 +330,14 @@ export function OverviewClient({ initial }: { initial: OverviewData }) {
                       <span className="text-xs text-[var(--foreground-muted)]">Security</span>
                       {w.encryption?.enabled ? <Badge variant="success">WPA2</Badge> : <Badge variant="warning">Open</Badge>}
                     </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-[var(--foreground-muted)]">Data received</span>
+                      <span className="text-sm font-mono">{w.stats?.rx_bytes != null ? fmt(w.stats.rx_bytes) : "—"}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-[var(--foreground-muted)]">Data sent</span>
+                      <span className="text-sm font-mono">{w.stats?.tx_bytes != null ? fmt(w.stats.tx_bytes) : "—"}</span>
+                    </div>
                   </div>
                 </Card>
               </Link>
@@ -329,6 +347,8 @@ export function OverviewClient({ initial }: { initial: OverviewData }) {
       )}
 
       <p className="text-[10px] text-[var(--foreground-muted)] text-right">Updated {timeFmt}</p>
+
+      <MemoryModal open={memOpen} onClose={() => setMemOpen(false)} />
     </div>
   );
 }

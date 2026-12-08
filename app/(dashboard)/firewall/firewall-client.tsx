@@ -116,7 +116,7 @@ export function FirewallClient({ zones, rules: initialRules }: { zones: Zone[]; 
 
       {/* Zones tab */}
       {tab === "zones" && (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-[var(--border)]">
@@ -165,7 +165,7 @@ export function FirewallClient({ zones, rules: initialRules }: { zones: Zone[]; 
             </button>
           </div>
 
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-[var(--border)]">
@@ -212,7 +212,7 @@ export function FirewallClient({ zones, rules: initialRules }: { zones: Zone[]; 
       {/* Add Rule Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl">
             <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
               <div className="flex items-center gap-2">
                 <Shield className="w-4 h-4 text-indigo-400" />
@@ -232,7 +232,7 @@ export function FirewallClient({ zones, rules: initialRules }: { zones: Zone[]; 
                   placeholder="Rule name"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-medium text-[var(--foreground-muted)] mb-1 block">Source Zone</label>
                   <select
@@ -254,7 +254,7 @@ export function FirewallClient({ zones, rules: initialRules }: { zones: Zone[]; 
                   </select>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-medium text-[var(--foreground-muted)] mb-1 block">Protocol</label>
                   <select
@@ -276,7 +276,7 @@ export function FirewallClient({ zones, rules: initialRules }: { zones: Zone[]; 
                   </select>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-medium text-[var(--foreground-muted)] mb-1 block">Src Port (optional)</label>
                   <input

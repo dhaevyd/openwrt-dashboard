@@ -10,6 +10,12 @@ const ADGUARD_PASS = process.env.ADGUARD_PASS || "";
 let ubusToken: string | null = null;
 let tokenExpiry = 0;
 
+// Short-lived AdGuard cache for expensive endpoints (see adguard()).
+const AG_CACHE_TTL = 45_000;
+const AG_CACHE_PATHS = new Set(["/control/stats"]);
+const agCache = new Map<string, { t: number; v: unknown }>();
+const agInflight = new Map<string, Promise<unknown>>();
+
 async function getUbusToken(): Promise<string> {
   if (ubusToken && Date.now() < tokenExpiry) return ubusToken;
 
@@ -92,6 +98,26 @@ async function ubusCall(object: string, method: string, params: Record<string, u
 }
 
 export async function adguard(path: string, method = "GET", body?: unknown) {
+  // AdGuard /control/stats is very slow on the router (~11s). Cache GETs of it
+  // for a short TTL so page navigation + client polling don't block on it.
+  if (method === "GET" && AG_CACHE_PATHS.has(path)) {
+    const hit = agCache.get(path);
+    if (hit && Date.now() - hit.t < AG_CACHE_TTL) return hit.v;
+    const pending = agInflight.get(path);
+    if (pending) return pending;
+    const p = adguardFetch(path, method, body)
+      .then((v) => {
+        agCache.set(path, { t: Date.now(), v });
+        return v;
+      })
+      .finally(() => agInflight.delete(path));
+    agInflight.set(path, p);
+    return p;
+  }
+  return adguardFetch(path, method, body);
+}
+
+async function adguardFetch(path: string, method: string, body?: unknown) {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (ADGUARD_USER) {
     headers["Authorization"] = `Basic ${Buffer.from(`${ADGUARD_USER}:${ADGUARD_PASS}`).toString("base64")}`;

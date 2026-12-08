@@ -112,6 +112,20 @@ func (s *Server) handleAddProvider(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, account)
 }
 
+func (s *Server) handleUpdateProvider(w http.ResponseWriter, r *http.Request) {
+	var in providers.NewAccountInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	account, err := s.providers.Update(r.Context(), r.PathValue("id"), in)
+	if err != nil {
+		s.writeTunnelError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, account)
+}
+
 func (s *Server) handleDeleteProvider(w http.ResponseWriter, r *http.Request) {
 	if err := s.providers.Delete(r.Context(), r.PathValue("id")); err != nil {
 		s.writeTunnelError(w, err)

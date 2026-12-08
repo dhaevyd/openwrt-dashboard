@@ -37,7 +37,7 @@ func TestCreateListDeleteAccount(t *testing.T) {
 	svc, _ := fixture(t)
 	ctx := context.Background()
 
-	acc, err := svc.Create(ctx, NewAccountInput{Kind: "custom", Label: "work-proton", Notes: "downloaded .conf"})
+	acc, err := svc.Create(ctx, NewAccountInput{Kind: "wireguard", Label: "work-proton", Notes: "downloaded .conf"})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}

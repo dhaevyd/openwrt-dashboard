@@ -49,3 +49,19 @@ body {
 ::-webkit-scrollbar { width: 4px; height: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 2px; }
+
+/* Light mode: make all section titles bold */
+[data-theme="light"] h1,
+[data-theme="light"] h2,
+[data-theme="light"] h3 {
+  font-weight: 700;
+}
+
+/* Mobile: keep every page inside the viewport (no horizontal page scroll) */
+html, body { overflow-x: hidden; max-width: 100%; }
+
+@media (max-width: 640px) {
+  /* Tables wrap their content instead of forcing horizontal scroll */
+  table { table-layout: auto !important; }
+  table th, table td { overflow-wrap: anywhere; word-break: break-word; }
+}

@@ -34,7 +34,7 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 
 	// A tunnel must match its provider's protocol, and only ready adapters can
 	// actually run tunnels today.
-	if req.Provider != "" && req.Provider != "custom" {
+	if req.Provider != "" {
 		account, found, perr := s.providers.GetByLabel(r.Context(), req.Provider)
 		if perr != nil {
 			writeError(w, http.StatusInternalServerError, perr.Error())
@@ -78,6 +78,34 @@ func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 	profile, err := s.tunnels.Get(r.Context(), id)
 	if err != nil {
 		s.writeTunnelError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, profile)
+}
+
+type updateProfileRequest struct {
+	Name      string                 `json:"name"`
+	Provider  string                 `json:"provider"`
+	Protocol  string                 `json:"protocol"`
+	Config    string                 `json:"config"`
+	WireGuard *tunnels.WireGuardEdit `json:"wireguard"`
+}
+
+func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
+	var req updateProfileRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	profile, err := s.tunnels.Update(r.Context(), r.PathValue("id"), tunnels.EditInput{
+		Name:      req.Name,
+		Provider:  req.Provider,
+		Protocol:  req.Protocol,
+		Config:    req.Config,
+		WireGuard: req.WireGuard,
+	})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, profile)
