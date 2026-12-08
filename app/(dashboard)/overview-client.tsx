@@ -9,7 +9,7 @@ import { StorageRows } from "@/components/dashboard/storage-rows";
 import {
   Cpu, MemoryStick, Clock, Globe, Shield, Users, Wifi,
   ArrowUpRight, ArrowDownLeft, XCircle, Thermometer,
-  RefreshCw, Loader2,
+  RefreshCw, Loader2, ChevronDown,
 } from "lucide-react";
 
 function fmt(bytes: number) {
@@ -147,7 +147,8 @@ export function OverviewClient({ initial }: { initial: OverviewData }) {
               .filter(Boolean).join(" · ")}
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap justify-end">
+        {/* Right side: stacks vertically on mobile, row on desktop */}
+        <div className="flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
           {wan?.up ? (
             <Badge variant="success"><span className="w-1.5 h-1.5 rounded-full bg-green-400 mr-1.5 inline-block" />Online</Badge>
           ) : (
@@ -155,33 +156,33 @@ export function OverviewClient({ initial }: { initial: OverviewData }) {
           )}
           <Badge variant="muted"><Clock className="w-3 h-3 mr-1" />{fmtUptime(info?.uptime ?? 0)}</Badge>
 
-          {/* Polling selector */}
-          <div className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--background)] p-0.5">
-            {INTERVALS.map(({ label }) => (
-              <button
-                key={label}
-                onClick={() => { setInterval_(label); if (label !== "Manual") void refresh(); }}
-                className={`text-xs px-2 py-1 rounded-md transition-colors ${
-                  interval === label
-                    ? "bg-indigo-500/20 text-indigo-300 font-medium"
-                    : "text-[var(--foreground-muted)] hover:text-[var(--foreground)]"
-                }`}
+          {/* Polling dropdown */}
+          <div className="flex items-center gap-1">
+            <div className="relative">
+              <select
+                value={interval}
+                onChange={(e) => {
+                  const v = e.target.value as IntervalLabel;
+                  setInterval_(v);
+                  if (v !== "Manual") void refresh();
+                }}
+                className="appearance-none text-xs pl-2.5 pr-6 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground-muted)] hover:border-indigo-500/50 focus:outline-none focus:border-indigo-500 cursor-pointer transition-colors"
               >
-                {label}
-              </button>
-            ))}
+                {INTERVALS.map(({ label }) => (
+                  <option key={label} value={label}>{label === "Manual" ? "Manual" : `Every ${label}`}</option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[var(--foreground-muted)]" />
+            </div>
+            <button
+              onClick={() => void refresh()}
+              disabled={loading}
+              title={`Last updated ${timeFmt}`}
+              className="w-7 h-7 flex items-center justify-center rounded-lg text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors disabled:opacity-50"
+            >
+              {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+            </button>
           </div>
-
-          <button
-            onClick={() => void refresh()}
-            disabled={loading}
-            title={`Last updated ${timeFmt}`}
-            className="w-7 h-7 flex items-center justify-center rounded-lg text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors disabled:opacity-50"
-          >
-            {loading
-              ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              : <RefreshCw className="w-3.5 h-3.5" />}
-          </button>
         </div>
       </div>
 
