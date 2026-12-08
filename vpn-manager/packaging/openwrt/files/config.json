@@ -1,0 +1,18 @@
+{
+  "api": {
+    "listen": "0.0.0.0:8787",
+    "token": "CHANGE-ME-generated-on-install"
+  },
+  "storage": {
+    "data_dir": "/mnt/wrt-storage/vpn-data",
+    "internal_dir": "/etc/vpn-manager",
+    "require_mount": true,
+    "mount_timeout_seconds": 180
+  },
+  "logging": {
+    "level": "info"
+  },
+  "wireguard": {
+    "config_dir": "/etc/wireguard"
+  }
+}
