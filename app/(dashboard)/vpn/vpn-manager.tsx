@@ -480,7 +480,7 @@ export function VpnManager({
         <div>
           <h1 className="text-2xl font-semibold">VPN</h1>
           <p className="text-sm text-[var(--foreground-muted)] mt-0.5">
-            WireGuard tunnels managed by <span className="font-mono text-xs">vpn-manager</span> on the router
+            WireGuard tunnels · per-device policy routing · pbr
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap justify-end">
