@@ -45,6 +45,21 @@ func (s *Server) handleDeletePolicy(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+func (s *Server) handleTogglePolicy(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	if err := s.routing.SetPolicyEnabled(r.Context(), r.PathValue("id"), body.Enabled); err != nil {
+		s.writeTunnelError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
 func (s *Server) handleRoutingStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.routing.Current())
 }

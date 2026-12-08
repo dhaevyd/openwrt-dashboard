@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
-import { Route, Plus, Trash2, X, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Route, Plus, Trash2, X, ShieldAlert, ShieldCheck, ToggleLeft, ToggleRight } from "lucide-react";
 import type { ProfileView } from "./vpn-manager";
 
 export type PolicyView = {
@@ -120,6 +120,19 @@ export function RoutingPanel({
     }
   }
 
+  async function togglePolicy(id: string, enabled: boolean) {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`policies/${id}`, { method: "PATCH", body: JSON.stringify({ enabled }) });
+      setPolicies((prev) => prev.map((p) => p.ID === id ? { ...p, Enabled: enabled } : p));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function removePolicy(id: string) {
     if (!confirm("Delete this routing policy?\n\nThe ip rule and routing table entry for this policy will be removed from the router.")) return;
     setBusy(true);
@@ -185,7 +198,7 @@ export function RoutingPanel({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[var(--border)]">
-              {["Scope", "Target", "Route", "On failure", ""].map((h) => (
+              {["Scope", "Target", "Route", "On failure", "", ""].map((h) => (
                 <th
                   key={h}
                   className="text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3"
@@ -198,7 +211,7 @@ export function RoutingPanel({
           <tbody className="divide-y divide-[var(--border)]">
             {policies.length === 0 && !showAdd && (
               <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-sm text-[var(--foreground-muted)]">
+                <td colSpan={6} className="px-4 py-6 text-center text-sm text-[var(--foreground-muted)]">
                   No routing policies — all clients use the default WAN path.
                 </td>
               </tr>
@@ -220,6 +233,16 @@ export function RoutingPanel({
                 </td>
                 <td className="px-4 py-3">
                   <Badge variant={p.Fallback === "block" ? "danger" : "muted"}>{p.Fallback}</Badge>
+                </td>
+                <td className="px-4 py-3">
+                  <button
+                    onClick={() => void togglePolicy(p.ID, !p.Enabled)}
+                    disabled={busy}
+                    title={p.Enabled ? "Disable" : "Enable"}
+                    className={`transition-colors disabled:opacity-40 ${p.Enabled ? "text-indigo-400 hover:text-indigo-300" : "text-[var(--foreground-muted)] hover:text-indigo-400"}`}
+                  >
+                    {p.Enabled ? <ToggleRight className="w-5 h-5" /> : <ToggleLeft className="w-5 h-5" />}
+                  </button>
                 </td>
                 <td className="px-4 py-3">
                   <button

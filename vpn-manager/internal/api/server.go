@@ -57,6 +57,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/vpn/policies", s.auth(http.HandlerFunc(s.handleListPolicies)))
 	mux.Handle("POST /api/v1/vpn/policies", s.auth(http.HandlerFunc(s.handleCreatePolicy)))
 	mux.Handle("DELETE /api/v1/vpn/policies/{id}", s.auth(http.HandlerFunc(s.handleDeletePolicy)))
+	mux.Handle("PATCH /api/v1/vpn/policies/{id}", s.auth(http.HandlerFunc(s.handleTogglePolicy)))
 	mux.Handle("GET /api/v1/vpn/routing/status", s.auth(http.HandlerFunc(s.handleRoutingStatus)))
 	mux.Handle("POST /api/v1/vpn/routing/reconcile", s.auth(http.HandlerFunc(s.handleRoutingReconcile)))
 	mux.Handle("GET /api/v1/vpn/devices", s.auth(http.HandlerFunc(s.handleDevices)))

@@ -84,6 +84,19 @@ func (s *Store) GetPolicy(ctx context.Context, id string) (PolicyRecord, error) 
 }
 
 // DeletePolicy removes a policy.
+func (s *Store) SetPolicyEnabled(ctx context.Context, id string, enabled bool) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE policies SET enabled = ?, updated_at = ? WHERE id = ?`,
+		boolToInt(enabled), time.Now().UTC(), id)
+	if err != nil {
+		return fmt.Errorf("set policy enabled: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) DeletePolicy(ctx context.Context, id string) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM policies WHERE id = ?`, id)
 	if err != nil {

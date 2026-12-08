@@ -113,6 +113,19 @@ func (m *Manager) DeletePolicy(ctx context.Context, id string) error {
 	return err
 }
 
+func (m *Manager) SetPolicyEnabled(ctx context.Context, id string, enabled bool) error {
+	if err := m.store.SetPolicyEnabled(ctx, id, enabled); err != nil {
+		return err
+	}
+	action := "enabled"
+	if !enabled {
+		action = "disabled"
+	}
+	_ = m.store.AppendEvent(ctx, "routing.policy_changed", fmt.Sprintf(`{"id":%q,"action":%q}`, id, action))
+	_, err := m.Reconcile(ctx)
+	return err
+}
+
 func policyID() (string, error) {
 	buf := make([]byte, 6)
 	if _, err := rand.Read(buf); err != nil {
