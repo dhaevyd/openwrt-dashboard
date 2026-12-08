@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card";
 import {
   Lock, Key, Clock, ArrowDown, ArrowUp, Square, Trash2, Plus, X,
   Upload, AlertTriangle, CheckCircle, Loader2, Timer,
-  Pencil, ChevronDown,
+  Pencil, ChevronDown, ToggleLeft, ToggleRight,
 } from "lucide-react";
 import type { PolicyView, DeviceView } from "./routing-panel";
 
@@ -369,6 +369,12 @@ export function VpnManager({
     });
   };
 
+
+  const toggleProfile = (id: string, enabled: boolean) => withBusy(id, async () => {
+    await api(`profiles/${id}/enabled`, { method: "PATCH", body: JSON.stringify({ enabled }) });
+    await loadAll();
+  });
+
   function openEdit(p: ProfileView) {
     const peer = p.peers?.[0];
     setEditProfile(p);
@@ -666,6 +672,9 @@ export function VpnManager({
                           <Square className="w-3 h-3" />
                         </button>
                       )}
+                      <button onClick={() => void toggleProfile(p.id, !p.enabled)} disabled={!!busy} className={p.enabled ? "text-indigo-400 hover:text-indigo-300 transition-colors disabled:opacity-40" : "text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40"} title={p.enabled ? "Disable tunnel" : "Enable tunnel"}>
+                        {p.enabled ? <ToggleRight className="w-5 h-5" /> : <ToggleLeft className="w-5 h-5" />}
+                      </button>
                       <button onClick={() => openEdit(p)} disabled={!!busy} className="text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40" title="Edit tunnel">
                         <Pencil className="w-3.5 h-3.5" />
                       </button>

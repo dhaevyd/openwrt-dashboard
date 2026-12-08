@@ -50,6 +50,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/vpn/profiles/{id}", s.auth(http.HandlerFunc(s.handleGetProfile)))
 	mux.Handle("PATCH /api/v1/vpn/profiles/{id}", s.auth(http.HandlerFunc(s.handleUpdateProfile)))
 	mux.Handle("DELETE /api/v1/vpn/profiles/{id}", s.auth(http.HandlerFunc(s.handleDeleteProfile)))
+	mux.Handle("PATCH /api/v1/vpn/profiles/{id}/enabled", s.auth(http.HandlerFunc(s.handleToggleProfile)))
 	mux.Handle("POST /api/v1/vpn/profiles/{id}/connect", s.auth(http.HandlerFunc(s.handleConnect)))
 	mux.Handle("POST /api/v1/vpn/profiles/{id}/disconnect", s.auth(http.HandlerFunc(s.handleDisconnect)))
 	mux.Handle("GET /api/v1/vpn/profiles/{id}/status", s.auth(http.HandlerFunc(s.handleProfileStatus)))

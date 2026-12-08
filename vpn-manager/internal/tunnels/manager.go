@@ -387,6 +387,19 @@ func (m *Manager) EnsurePrepared(ctx context.Context, id string) error {
 	return perr
 }
 
+// SetEnabled enables or disables a profile.
+func (m *Manager) SetEnabled(ctx context.Context, id string, enabled bool) (ProfileView, error) {
+	if err := m.store.SetProfileEnabled(ctx, id, enabled); err != nil {
+		return ProfileView{}, err
+	}
+	rec, err := m.store.GetProfile(ctx, id)
+	if err != nil {
+		return ProfileView{}, err
+	}
+	v, _, err := m.view(rec)
+	return v, err
+}
+
 // Delete disconnects (best effort) and removes a profile.
 func (m *Manager) Delete(ctx context.Context, id string) error {
 	m.mu.Lock()

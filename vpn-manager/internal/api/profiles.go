@@ -165,3 +165,19 @@ func (s *Server) writeTunnelError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 	}
 }
+func (s *Server) handleToggleProfile(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	profile, err := s.tunnels.SetEnabled(r.Context(), r.PathValue("id"), body.Enabled)
+	if err != nil {
+		s.writeTunnelError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, profile)
+}
+

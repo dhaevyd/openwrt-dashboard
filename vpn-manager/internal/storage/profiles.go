@@ -128,6 +128,21 @@ func (s *Store) DeleteProfile(ctx context.Context, id string) error {
 	return nil
 }
 
+// SetProfileEnabled toggles the enabled flag on a profile.
+func (s *Store) SetProfileEnabled(ctx context.Context, id string, enabled bool) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE profiles SET enabled = ?, updated_at = ? WHERE id = ?`,
+		boolToInt(enabled), time.Now().UTC().Format(time.RFC3339), id)
+	if err != nil {
+		return fmt.Errorf("set profile enabled: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // UpsertConnection writes the connection row for a profile.
 func (s *Store) UpsertConnection(ctx context.Context, c ConnectionRecord) error {
 	now := time.Now().UTC().Format(time.RFC3339)
