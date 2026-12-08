@@ -238,10 +238,16 @@ export function RoutingPanel({
                   <button
                     onClick={() => void togglePolicy(p.ID, !p.Enabled)}
                     disabled={busy}
-                    title={p.Enabled ? "Disable" : "Enable"}
-                    className={`transition-colors disabled:opacity-40 ${p.Enabled ? "text-indigo-400 hover:text-indigo-300" : "text-[var(--foreground-muted)] hover:text-indigo-400"}`}
+                    title={p.Enabled ? "Disable policy" : "Enable policy"}
+                    className={[
+                      "flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-medium border transition-all disabled:opacity-40",
+                      p.Enabled
+                        ? "bg-indigo-500/15 border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/25"
+                        : "bg-white/5 border-[var(--border)] text-[var(--foreground-muted)] hover:border-indigo-500/40 hover:text-indigo-400",
+                    ].join(" ")}
                   >
-                    {p.Enabled ? <ToggleRight className="w-5 h-5" /> : <ToggleLeft className="w-5 h-5" />}
+                    {p.Enabled ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
+                    <span>{p.Enabled ? "On" : "Off"}</span>
                   </button>
                 </td>
                 <td className="px-4 py-3">

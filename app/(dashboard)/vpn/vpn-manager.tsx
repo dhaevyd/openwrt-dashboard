@@ -672,8 +672,19 @@ export function VpnManager({
                           <Square className="w-3 h-3" />
                         </button>
                       )}
-                      <button onClick={() => void toggleProfile(p.id, !p.enabled)} disabled={!!busy} className={p.enabled ? "text-indigo-400 hover:text-indigo-300 transition-colors disabled:opacity-40" : "text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40"} title={p.enabled ? "Disable tunnel" : "Enable tunnel"}>
-                        {p.enabled ? <ToggleRight className="w-5 h-5" /> : <ToggleLeft className="w-5 h-5" />}
+                      <button
+                        onClick={() => void toggleProfile(p.id, !p.enabled)}
+                        disabled={!!busy}
+                        title={p.enabled ? "Disable tunnel" : "Enable tunnel"}
+                        className={[
+                          "flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-medium border transition-all disabled:opacity-40",
+                          p.enabled
+                            ? "bg-indigo-500/15 border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/25"
+                            : "bg-white/5 border-[var(--border)] text-[var(--foreground-muted)] hover:border-indigo-500/40 hover:text-indigo-400",
+                        ].join(" ")}
+                      >
+                        {p.enabled ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
+                        <span>{p.enabled ? "On" : "Off"}</span>
                       </button>
                       <button onClick={() => openEdit(p)} disabled={!!busy} className="text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40" title="Edit tunnel">
                         <Pencil className="w-3.5 h-3.5" />
