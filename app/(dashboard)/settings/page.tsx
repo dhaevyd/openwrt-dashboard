@@ -1,0 +1,170 @@
+import { ubus } from "@/lib/router";
+import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Settings, KeyRound, Layers, Globe, Package, HardDrive } from "lucide-react";
+import { RebootButton } from "./reboot-button";
+import { PasswordForm } from "./password-form";
+import { ServiceList } from "./service-list";
+import { TimezonePicker } from "./timezone-picker";
+import { PackageList } from "./package-list";
+
+export default async function SettingsPage() {
+  const [board, services, timezones, currentTzResult, packageResult] = await Promise.all([
+    ubus("system", "board").catch(() => null),
+    ubus("rc", "list", {}).catch(() => null),
+    ubus("luci", "getTimezones", {}).catch(() => null),
+    ubus("uci", "get", { config: "system", section: "@system[0]", option: "timezone" }).catch(() => null),
+    ubus("rpc-sys", "packagelist", {}).catch(() => null),
+  ]);
+
+  const currentTz: string = currentTzResult?.value ?? "UTC";
+
+  // luci.getTimezones returns { zonename: { tzstring: "UTC offset" } } — flatten to { zonename: tzstring }
+  const timezoneMap: Record<string, string> = {};
+  for (const [name, val] of Object.entries(timezones ?? {})) {
+    const v = val as string | { tzstring?: string };
+    timezoneMap[name] = typeof v === "string" ? v : (v?.tzstring ?? name);
+  }
+
+  const serviceList = Object.entries(services ?? {})
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .map(([name, s]: [string, any]) => ({ name, ...(s as object) }))
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .sort((a: any, b: any) => a.name.localeCompare(b.name));
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold">Settings</h1>
+        <p className="text-sm text-[var(--foreground-muted)] mt-0.5">System configuration and actions</p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Router Info */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Router Connection</CardTitle>
+            <Settings className="w-4 h-4 text-[var(--foreground-muted)]" />
+          </CardHeader>
+          <div className="space-y-3 text-sm">
+            {[
+              ["Router URL", process.env.ROUTER_URL ?? "http://192.168.2.1"],
+              ["AdGuard URL", process.env.ADGUARD_URL ?? "http://192.168.2.1:8080"],
+              ["Model", board?.model ?? "—"],
+              ["Firmware", board?.release?.description ?? "—"],
+              ["Kernel", board?.kernel ?? "—"],
+            ].map(([key, val]) => (
+              <div key={key} className="flex items-center justify-between">
+                <span className="text-[var(--foreground-muted)] text-xs">{key}</span>
+                <span className="font-mono text-xs bg-black/10 dark:bg-white/5 px-2 py-1 rounded">{val}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        {/* System Actions */}
+        <Card>
+          <CardHeader>
+            <CardTitle>System Actions</CardTitle>
+          </CardHeader>
+          <div className="space-y-3">
+            <RebootButton />
+            <p className="text-xs text-[var(--foreground-muted)] pt-1">
+              Edit <code className="bg-white/5 px-1 rounded">.env</code> on the server to change connection settings.
+            </p>
+          </div>
+        </Card>
+      </div>
+
+      {/* Change Password */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Change Root Password</CardTitle>
+          <KeyRound className="w-4 h-4 text-[var(--foreground-muted)]" />
+        </CardHeader>
+        <PasswordForm />
+      </Card>
+
+      {/* Services */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Init Services ({serviceList.length})</CardTitle>
+          <Layers className="w-4 h-4 text-[var(--foreground-muted)]" />
+        </CardHeader>
+        <ServiceList services={serviceList as Parameters<typeof ServiceList>[0]["services"]} />
+      </Card>
+
+      {/* Timezone */}
+      {Object.keys(timezoneMap).length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Timezone</CardTitle>
+            <Globe className="w-4 h-4 text-[var(--foreground-muted)]" />
+          </CardHeader>
+          <TimezonePicker timezones={timezoneMap} currentTz={currentTz} />
+        </Card>
+      )}
+
+      {/* Installed Packages */}
+      {packageResult?.packages && (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              Installed Packages
+              <span className="ml-2 px-1.5 py-0.5 rounded text-xs font-normal bg-white/10 text-[var(--foreground-muted)]">
+                {Object.keys(packageResult.packages).length}
+              </span>
+            </CardTitle>
+            <Package className="w-4 h-4 text-[var(--foreground-muted)]" />
+          </CardHeader>
+          <PackageList packages={packageResult.packages as Record<string, string>} />
+        </Card>
+      )}
+
+      {/* Firmware Upgrade */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Firmware Upgrade</CardTitle>
+          <HardDrive className="w-4 h-4 text-[var(--foreground-muted)]" />
+        </CardHeader>
+        <div className="space-y-4 text-sm">
+          <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-amber-300 text-xs space-y-1">
+            <p className="font-semibold">Flashing firmware via the web UI is not supported.</p>
+            <p className="text-amber-400/70">Use SSH to perform a sysupgrade safely.</p>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-xs text-[var(--foreground-muted)]">Current firmware</p>
+            <code className="block font-mono text-xs bg-black/20 px-3 py-2 rounded-lg">
+              {board?.release?.description ?? "—"}
+            </code>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-xs text-[var(--foreground-muted)]">How to upgrade via SSH</p>
+            <div className="rounded-lg bg-black/30 border border-[var(--border)] p-3 space-y-1.5 font-mono text-xs text-green-300">
+              <p><span className="text-[var(--foreground-muted)]"># 1. Copy firmware to the router</span></p>
+              <p>scp firmware.bin root@192.168.1.1:/tmp/firmware.bin</p>
+              <p className="pt-1"><span className="text-[var(--foreground-muted)]"># 2. Run sysupgrade (keeps config)</span></p>
+              <p>sysupgrade -v /tmp/firmware.bin</p>
+              <p className="pt-1"><span className="text-[var(--foreground-muted)]"># 3. Factory reset (optional)</span></p>
+              <p>sysupgrade -n /tmp/firmware.bin</p>
+            </div>
+          </div>
+
+          <p className="text-xs text-[var(--foreground-muted)]">
+            Download firmware from{" "}
+            <a
+              href="https://firmware-selector.openwrt.org"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-indigo-400 hover:underline"
+            >
+              firmware-selector.openwrt.org
+            </a>
+            {board?.model ? ` for ${board.model}` : ""}.
+          </p>
+        </div>
+      </Card>
+    </div>
+  );
+}

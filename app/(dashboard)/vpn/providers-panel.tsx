@@ -1,0 +1,394 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Cloud, Plus, Trash2, X, Check, AlertTriangle, ChevronDown } from "lucide-react";
+
+export type Capabilities = {
+  login: boolean;
+  config_import: boolean;
+  server_discovery: boolean;
+  config_generation: boolean;
+  credential_refresh: boolean;
+};
+
+export type ProviderAdapter = {
+  name: string;
+  description: string;
+  protocol: string;
+  tunnel_ready: boolean;
+  capabilities: Capabilities;
+};
+
+export type ProviderAccount = {
+  id: string;
+  kind: string;
+  label: string;
+  notes?: string;
+  protocol: string;
+  tunnel_ready: boolean;
+  has_credentials: boolean;
+  capabilities: Capabilities;
+  created_at: string;
+};
+
+const inputCls =
+  "w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-sm focus:outline-none focus:border-indigo-500";
+// native select arrows need room on the right
+const selectCls = `${inputCls} appearance-none pr-8`;
+
+const CAP_LABELS: [keyof Capabilities, string][] = [
+  ["config_import", "config import"],
+  ["login", "login"],
+  ["server_discovery", "server discovery"],
+  ["config_generation", "config generation"],
+  ["credential_refresh", "credential refresh"],
+];
+
+function titleCase(s: string) {
+  switch (s) {
+    case "wireguard":
+      return "WireGuard";
+    case "openvpn":
+      return "OpenVPN";
+    case "protonvpn":
+      return "ProtonVPN";
+    case "windscribe":
+      return "Windscribe";
+    case "custom":
+      return "Custom";
+    default:
+      return s;
+  }
+}
+
+// Custom is the catch-all, so it always sorts last.
+const sortAdapters = (list: ProviderAdapter[]) =>
+  [...list].sort((a, b) => {
+    if (a.name === "custom") return 1;
+    if (b.name === "custom") return -1;
+    return a.name.localeCompare(b.name);
+  });
+
+function CapabilityChips({ caps }: { caps: Capabilities }) {
+  const active = CAP_LABELS.filter(([k]) => caps[k]);
+  if (active.length === 0) return <span className="text-xs text-[var(--foreground-muted)]">—</span>;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {active.map(([k, label]) => (
+        <Badge key={k} variant="muted">
+          {label}
+        </Badge>
+      ))}
+    </div>
+  );
+}
+
+export function ProvidersPanel({
+  initialAdapters,
+  initialAccounts,
+}: {
+  initialAdapters: ProviderAdapter[];
+  initialAccounts: ProviderAccount[];
+}) {
+  const router = useRouter();
+  const [adapters, setAdapters] = useState(() => sortAdapters(initialAdapters));
+  const [accounts, setAccounts] = useState(initialAccounts);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [form, setForm] = useState({ kind: "", label: "", username: "", password: "", notes: "" });
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/vpn/providers", { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error ?? `request failed (${res.status})`);
+      const ordered = sortAdapters(data.adapters ?? []);
+      setAdapters(ordered);
+      setAccounts(data.accounts ?? []);
+      setError("");
+      return ordered as ProviderAdapter[];
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    const id = setInterval(() => void load(), 20000);
+    return () => clearInterval(id);
+  }, [load]);
+
+  async function openDialog() {
+    const ordered = await load();
+    const list = ordered ?? adapters;
+    // default to the first adapter that can actually carry a tunnel today
+    const preferred = list.find((a) => a.tunnel_ready && a.name !== "custom") ?? list[0];
+    setForm({ kind: preferred?.name ?? "", label: "", username: "", password: "", notes: "" });
+    setError("");
+    setOpen(true);
+  }
+
+  const selected = adapters.find((a) => a.name === form.kind);
+
+  async function addProvider() {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/vpn/providers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: form.kind,
+          label: form.label.trim(),
+          ...(selected?.capabilities.login ? { username: form.username, password: form.password } : {}),
+          notes: form.notes,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error ?? "add failed");
+      setOpen(false);
+      await load();
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeProvider(id: string, label: string) {
+    if (!confirm(
+      `Remove provider "${label}"?\n\nAny tunnels linked to this provider will have their WireGuard interfaces removed from the router when deleted. The provider record is removed now.\n\nThis cannot be undone.`
+    )) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/vpn/providers/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error ?? "delete failed");
+      }
+      await load();
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold flex items-center gap-2">
+            <span className="text-xs font-mono text-[var(--foreground-muted)]">STEP 1</span>
+            <Cloud className="w-4 h-4 text-indigo-400" /> Providers
+          </h2>
+          <p className="text-sm text-[var(--foreground-muted)] mt-0.5">
+            Where your configs come from. Adapters own provider-specific tasks; tunnels and secrets stay with the daemon.
+          </p>
+        </div>
+        <button
+          onClick={() => void openDialog()}
+          className="flex items-center gap-1.5 text-xs bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1.5 rounded transition-colors shrink-0"
+        >
+          <Plus className="w-3.5 h-3.5" /> Add provider
+        </button>
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-red-500/40 bg-red-500/5 px-4 py-3 text-sm text-red-400">{error}</div>
+      )}
+
+      <Card className="p-0 overflow-hidden">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-[var(--border)]">
+              {["Provider", "Type", "Protocol", "Capabilities", "Credentials", ""].map((h) => (
+                <th
+                  key={h}
+                  className="text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3"
+                >
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--border)]">
+            {accounts.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-4 py-6 text-center text-sm text-[var(--foreground-muted)]">
+                  No providers yet — add one to start onboarding.
+                </td>
+              </tr>
+            )}
+            {accounts.map((a) => (
+              <tr key={a.id} className="hover:bg-white/[0.02] transition-colors">
+                <td className="px-4 py-3">
+                  <div className="font-medium">{a.label}</div>
+                  {a.notes && <div className="text-[11px] text-[var(--foreground-muted)]">{a.notes}</div>}
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs">{titleCase(a.kind)}</span>
+                    {a.tunnel_ready ? (
+                      <Badge variant="success">
+                        <Check className="w-3 h-3 mr-0.5" /> ready
+                      </Badge>
+                    ) : (
+                      <Badge variant="warning">
+                        <AlertTriangle className="w-3 h-3 mr-0.5" /> adapter pending
+                      </Badge>
+                    )}
+                  </div>
+                </td>
+                <td className="px-4 py-3 font-mono text-xs text-[var(--foreground-muted)]">{a.protocol || "—"}</td>
+                <td className="px-4 py-3">
+                  <CapabilityChips caps={a.capabilities} />
+                </td>
+                <td className="px-4 py-3">
+                  <Badge variant={a.has_credentials ? "success" : "muted"}>
+                    {a.has_credentials ? "stored (encrypted)" : "none"}
+                  </Badge>
+                </td>
+                <td className="px-4 py-3">
+                  <button
+                    onClick={() => void removeProvider(a.id, a.label)}
+                    disabled={busy}
+                    className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40"
+                    title="Remove provider"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+
+      {open && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          onClick={(e) => e.target === e.currentTarget && setOpen(false)}
+        >
+          <div className="w-full max-w-lg bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl p-6">
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="text-base font-semibold">Add provider</h3>
+              <button onClick={() => setOpen(false)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Provider type</label>
+                <div className="relative">
+                  <select
+                    value={form.kind}
+                    onChange={(e) => setForm((f) => ({ ...f, kind: e.target.value, username: "", password: "" }))}
+                    className={selectCls}
+                  >
+                    {adapters.map((a) => (
+                      <option key={a.name} value={a.name}>
+                        {titleCase(a.name)}
+                        {a.tunnel_ready ? "" : " (adapter pending)"}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-[1.375rem] top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--foreground-muted)]" />
+                </div>
+                {selected && (
+                  <div className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Badge variant={selected.tunnel_ready ? "success" : "warning"}>
+                        {selected.tunnel_ready ? "tunnels supported" : "tunnel driver pending"}
+                      </Badge>
+                      <Badge variant="accent">{selected.protocol}</Badge>
+                    </div>
+                    <p className="text-xs text-[var(--foreground-muted)] mt-1.5">{selected.description}</p>
+                    <div className="mt-1.5">
+                      <CapabilityChips caps={selected.capabilities} />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Label</label>
+                <input
+                  value={form.label}
+                  onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))}
+                  placeholder="proton-ch"
+                  className={inputCls}
+                />
+                <p className="text-[11px] text-[var(--foreground-muted)] mt-1">
+                  Shown when you import a tunnel and in policies.
+                </p>
+              </div>
+
+              {selected?.capabilities.login ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Username</label>
+                    <input
+                      value={form.username}
+                      onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
+                      className={inputCls}
+                      autoComplete="off"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Password</label>
+                    <input
+                      type="password"
+                      value={form.password}
+                      onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                      className={inputCls}
+                      autoComplete="new-password"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[11px] text-[var(--foreground-muted)]">
+                  {titleCase(form.kind)} needs no login — you import the config yourself in step 2.
+                </p>
+              )}
+
+              <div>
+                <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Notes (optional)</label>
+                <input
+                  value={form.notes}
+                  onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+                  placeholder="what this account is for"
+                  className={inputCls}
+                />
+              </div>
+            </div>
+
+            {error && <p className="text-xs text-red-400 mt-3">{error}</p>}
+
+            <div className="flex items-center justify-end gap-2 mt-6">
+              <button
+                onClick={() => setOpen(false)}
+                className="text-sm px-3 py-1.5 rounded text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => void addProvider()}
+                disabled={busy || !form.label.trim() || !form.kind}
+                className="text-sm bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-1.5 rounded disabled:opacity-50 transition-colors"
+              >
+                {busy ? "Adding…" : "Add provider"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,553 @@
+"use client";
+
+import { useState, useRef, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import {
+  Users, Wifi, Monitor, ChevronUp, ChevronDown, ChevronsUpDown,
+  MoreVertical, Pencil, Trash2, X, Save, Check, Zap,
+  Server, Laptop, Smartphone, Tv, Printer, Router, Box, Container,
+  HardDrive, Gamepad2, Speaker, Camera, Globe,
+} from "lucide-react";
+import type { RawClient, DeviceType } from "./page";
+
+// ── Device type detection ─────────────────────────────────────────────────────
+
+const DEVICE_TYPES: { value: DeviceType; label: string }[] = [
+  { value: "vm",      label: "Virtual Machine" },
+  { value: "lxc",     label: "LXC Container" },
+  { value: "server",  label: "Server" },
+  { value: "pc",      label: "Desktop / PC" },
+  { value: "laptop",  label: "Laptop" },
+  { value: "phone",   label: "Phone / Tablet" },
+  { value: "tv",      label: "TV / Streaming" },
+  { value: "printer", label: "Printer" },
+  { value: "router",  label: "Router / AP" },
+  { value: "gateway", label: "Gateway / Modem" },
+  { value: "switch",  label: "Network Switch" },
+  { value: "nas",     label: "NAS / Storage" },
+  { value: "game",    label: "Game Console" },
+  { value: "speaker", label: "Smart Speaker" },
+  { value: "camera",  label: "Camera / IoT" },
+];
+
+// Proxmox VMs use 02:xx (locally administered), LXCs similarly
+// Broad heuristics from hostname keywords
+function detectType(hostname: string, mac: string): DeviceType {
+  const h = hostname.toLowerCase();
+  const m = mac.toLowerCase();
+  // LXC / VM MAC heuristic: second hex digit odd = locally administered
+  const isVirtual = ["02:", "06:", "0a:", "0e:", "12:", "16:", "1a:", "1e:", "22:", "26:"].some((p) => m.startsWith(p));
+  if (h.includes("lxc") || h.includes("ct")) return "lxc";
+  if (isVirtual && (h.includes("vm") || h.includes("ubuntu") || h.includes("debian") || h.includes("alpine") || h.includes("docker") || h.includes("proxmox"))) return "vm";
+  if (isVirtual) return "vm";
+  if (h.includes("lxc") || h.includes("-ct")) return "lxc";
+  if (h.includes("nas") || h.includes("synology") || h.includes("truenas") || h.includes("storage")) return "nas";
+  if (h.includes("print") || h.includes("hp-") || h.includes("canon") || h.includes("epson") || h.includes("brother")) return "printer";
+  if (h.includes("tv") || h.includes("roku") || h.includes("firetv") || h.includes("appletv") || h.includes("chromecast") || h.includes("shield")) return "tv";
+  if (h.includes("iphone") || h.includes("ipad") || h.includes("android") || h.includes("phone") || h.includes("pixel") || h.includes("samsung") || h.includes("galaxy")) return "phone";
+  if (h.includes("macbook") || h.includes("laptop") || h.includes("notebook") || h.includes("thinkpad") || h.includes("xps")) return "laptop";
+  if (h.includes("ps4") || h.includes("ps5") || h.includes("xbox") || h.includes("nintendo") || h.includes("switch") && h.includes("game")) return "game";
+  if (h.includes("echo") || h.includes("homepod") || h.includes("sonos") || h.includes("speaker")) return "speaker";
+  if (h.includes("cam") || h.includes("nvr") || h.includes("wyze") || h.includes("ring") || h.includes("nest")) return "camera";
+  if (h.includes("router") || h.includes("ap-") || h.includes("wrt") || h.includes("unifi") || h.includes("ubnt")) return "router";
+  if (h.includes("switch") || h.includes("-sw") || h.includes("netgear") || h.includes("tplink")) return "switch";
+  if (h.includes("server") || h.includes("plex") || h.includes("home-") || h.includes("-hub") || h.includes("pi") || h.includes("node") || h.includes("citadel") || h.includes("cockpit")) return "server";
+  if (h.includes("win") || h.includes("desktop") || h.includes("imac") || h.includes("pc-")) return "pc";
+  return "server"; // default
+}
+
+function DeviceIcon({ type, className }: { type: DeviceType; className?: string }) {
+  const props = { className: className ?? "w-3.5 h-3.5 shrink-0" };
+  switch (type) {
+    case "vm":      return <Box {...props} />;
+    case "lxc":     return <Container {...props} />;
+    case "server":  return <Server {...props} />;
+    case "pc":      return <Monitor {...props} />;
+    case "laptop":  return <Laptop {...props} />;
+    case "phone":   return <Smartphone {...props} />;
+    case "tv":      return <Tv {...props} />;
+    case "printer": return <Printer {...props} />;
+    case "router":  return <Router {...props} />;
+    case "gateway": return <Globe {...props} />;
+    case "switch":  return <HardDrive {...props} />;
+    case "nas":     return <HardDrive {...props} />;
+    case "game":    return <Gamepad2 {...props} />;
+    case "speaker": return <Speaker {...props} />;
+    case "camera":  return <Camera {...props} />;
+    default:        return <Monitor {...props} />;
+  }
+}
+
+type SortKey = "hostname" | "ip" | "mac" | "type" | "connection" | "status";
+type SortDir = "asc" | "desc";
+
+function sortClients(clients: RawClient[], key: SortKey, dir: SortDir) {
+  return [...clients].sort((a, b) => {
+    let cmp = 0;
+    if (key === "hostname") cmp = a.hostname.localeCompare(b.hostname);
+    else if (key === "ip") {
+      const toNum = (ip: string) => ip.split(".").map(Number).reduce((acc, n) => acc * 256 + n, 0);
+      cmp = toNum(a.ip) - toNum(b.ip);
+    } else if (key === "mac") cmp = a.mac.localeCompare(b.mac);
+    else if (key === "type") cmp = Number(a.isStatic) - Number(b.isStatic);
+    else if (key === "connection") cmp = Number(a.wifi) - Number(b.wifi);
+    else if (key === "status") cmp = Number(a.online) - Number(b.online);
+    return dir === "asc" ? cmp : -cmp;
+  });
+}
+
+function SortIcon({ col, sortKey, sortDir }: { col: SortKey; sortKey: SortKey; sortDir: SortDir }) {
+  if (col !== sortKey) return <ChevronsUpDown className="w-3 h-3 ml-1 opacity-30" />;
+  return sortDir === "asc"
+    ? <ChevronUp className="w-3 h-3 ml-1 text-indigo-400" />
+    : <ChevronDown className="w-3 h-3 ml-1 text-indigo-400" />;
+}
+
+// ── Edit Modal ────────────────────────────────────────────────────────────────
+function EditModal({
+  client,
+  onClose,
+  onSaved,
+}: {
+  client: RawClient;
+  onClose: () => void;
+  onSaved: (name: string, ip: string, isStatic: boolean, deviceType: DeviceType) => void;
+}) {
+  const [name, setName] = useState(client.hostname);
+  const [ip, setIp] = useState(client.ip);
+  const [makeStatic, setMakeStatic] = useState(client.isStatic);
+  const [deviceType, setDeviceType] = useState<DeviceType>(
+    client.deviceType ?? detectType(client.hostname, client.mac)
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleSave() {
+    setSaving(true);
+    setError("");
+    try {
+      if (makeStatic) {
+        // Create or update UCI static entry
+        const res = await fetch("/api/router/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "client_save",
+            params: { configId: client.configId, name, ip, mac: client.mac },
+          }),
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error ?? "Save failed");
+      } else if (client.isStatic && client.configId) {
+        // Was static, now removing reservation
+        const res = await fetch("/api/router/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "client_delete",
+            params: { configId: client.configId },
+          }),
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error ?? "Remove failed");
+      }
+      // Always persist display overrides (hostname + deviceType) to router UCI
+      const ovRes = await fetch("/api/router/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "client_override_save",
+          params: { mac: client.mac, hostname: name, deviceType },
+        }),
+      });
+      const ovData = await ovRes.json();
+      if (!ovData.ok) throw new Error(ovData.error ?? "Failed to save display name");
+      onSaved(name, ip, makeStatic, deviceType);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="w-full max-w-md bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl p-6 mx-4">
+        {/* Header */}
+        <div className="flex items-center justify-between mb-5">
+          <div>
+            <h2 className="text-base font-semibold">Edit Client</h2>
+            <p className="text-xs text-[var(--foreground-muted)] mt-0.5">{client.mac}</p>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg hover:bg-white/10 text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Fields */}
+        <div className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-[var(--foreground-muted)] mb-1.5 uppercase tracking-wider">
+              Hostname
+            </label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] text-sm focus:outline-none focus:border-indigo-500 transition-colors font-mono"
+              placeholder="hostname"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[var(--foreground-muted)] mb-1.5 uppercase tracking-wider">
+              Device Type
+            </label>
+            <div className="relative">
+              <div className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--foreground-muted)] pointer-events-none">
+                <DeviceIcon type={deviceType} className="w-4 h-4" />
+              </div>
+              <select
+                value={deviceType}
+                onChange={(e) => setDeviceType(e.target.value as DeviceType)}
+                className="w-full pl-9 pr-8 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] text-sm focus:outline-none focus:border-indigo-500 transition-colors appearance-none cursor-pointer"
+              >
+                {DEVICE_TYPES.map(({ value, label }) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--foreground-muted)] pointer-events-none" />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[var(--foreground-muted)] mb-1.5 uppercase tracking-wider">
+              IP Address
+            </label>
+            <input
+              type="text"
+              value={ip}
+              onChange={(e) => setIp(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] text-sm focus:outline-none focus:border-indigo-500 transition-colors font-mono"
+              placeholder="192.168.2.x"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[var(--foreground-muted)] mb-1.5 uppercase tracking-wider">
+              MAC Address
+            </label>
+            <div className="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground-muted)] text-sm font-mono">
+              {client.mac}
+            </div>
+          </div>
+
+          {/* Static reservation toggle */}
+          <button
+            type="button"
+            onClick={() => setMakeStatic((v) => !v)}
+            className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg border transition-colors"
+            style={{
+              borderColor: makeStatic ? "rgb(99 102 241 / 0.4)" : "var(--border)",
+              background: makeStatic ? "rgb(99 102 241 / 0.08)" : "transparent",
+            }}
+          >
+            <div className="flex items-center gap-2.5">
+              <div
+                className="w-4 h-4 rounded flex items-center justify-center transition-colors shrink-0"
+                style={{
+                  background: makeStatic ? "#6366f1" : "transparent",
+                  border: makeStatic ? "1px solid #6366f1" : "1px solid var(--muted)",
+                }}
+              >
+                {makeStatic && <Check className="w-2.5 h-2.5 text-white" strokeWidth={3} />}
+              </div>
+              <span className="text-sm" style={{ color: makeStatic ? "var(--foreground)" : "var(--foreground-muted)" }}>
+                Static DHCP reservation
+              </span>
+            </div>
+            <span className="text-xs" style={{ color: makeStatic ? "#6366f1" : "var(--foreground-muted)" }}>
+              {makeStatic ? "Reserved" : "Dynamic"}
+            </span>
+          </button>
+
+          {error && (
+            <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+              {error}
+            </p>
+          )}
+        </div>
+
+        {/* Actions */}
+        <div className="flex gap-2 mt-6">
+          <button
+            onClick={onClose}
+            className="flex-1 px-4 py-2 rounded-lg border border-[var(--border)] text-sm text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-white/5 transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={saving || !name.trim()}
+            className="flex-1 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium transition-colors flex items-center justify-center gap-2"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {saving ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Row Menu ──────────────────────────────────────────────────────────────────
+function RowMenu({ client, onEdit, onDelete }: {
+  client: RawClient;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [wolState, setWolState] = useState<"idle" | "sent">("idle");
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handler(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    if (open) document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  async function handleWake() {
+    setOpen(false);
+    await fetch("/api/router/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "wol_send", params: { mac: client.mac } }),
+    });
+    setWolState("sent");
+    setTimeout(() => setWolState("idle"), 2000);
+  }
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="p-1.5 rounded-md text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-white/10 transition-colors"
+      >
+        {wolState === "sent"
+          ? <Zap className="w-4 h-4 text-green-400" />
+          : <MoreVertical className="w-4 h-4" />}
+      </button>
+      {wolState === "sent" && (
+        <span className="absolute -top-5 right-0 text-xs text-green-400 whitespace-nowrap pointer-events-none">Sent!</span>
+      )}
+
+      {open && (
+        <div className="absolute right-0 top-full mt-1 w-44 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-xl z-20 py-1 overflow-hidden">
+          <button
+            onClick={() => { setOpen(false); onEdit(); }}
+            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[var(--foreground)] hover:bg-white/10 transition-colors text-left"
+          >
+            <Pencil className="w-3.5 h-3.5 text-indigo-400" />
+            Edit
+          </button>
+          {!client.online && (
+            <button
+              onClick={handleWake}
+              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-yellow-400 hover:bg-yellow-500/10 transition-colors text-left"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              Wake on LAN
+            </button>
+          )}
+          {client.isStatic && (
+            <button
+              onClick={() => { setOpen(false); onDelete(); }}
+              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-400 hover:bg-red-500/10 transition-colors text-left"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Remove reservation
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Main Table ────────────────────────────────────────────────────────────────
+const POLL_INTERVAL = 30_000;
+
+export function ClientsTable({ clients: initial }: { clients: RawClient[] }) {
+  const router = useRouter();
+  const [clients, setClients] = useState(initial);
+  const [sortKey, setSortKey] = useState<SortKey>("status");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [editing, setEditing] = useState<RawClient | null>(null);
+  const [hideOffline, setHideOffline] = useState(false);
+
+  // Sync local state when server re-fetches (after refresh)
+  useEffect(() => { setClients(initial); }, [initial]);
+
+  // Auto-poll — re-runs server component to get fresh online status + overrides
+  useEffect(() => {
+    const id = setInterval(() => router.refresh(), POLL_INTERVAL);
+    return () => clearInterval(id);
+  }, [router]);
+
+  const online = clients.filter((c) => c.online).length;
+
+  function handleSort(key: SortKey) {
+    if (key === sortKey) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else { setSortKey(key); setSortDir("desc"); }
+  }
+
+  async function handleDelete(client: RawClient) {
+    if (!client.configId) return;
+    if (!confirm(`Remove static reservation for ${client.hostname}?`)) return;
+    const res = await fetch("/api/router/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "client_delete", params: { configId: client.configId } }),
+    });
+    if ((await res.json()).ok) {
+      setClients((cs) => cs.map((c) =>
+        c.mac === client.mac ? { ...c, isStatic: false, configId: undefined } : c
+      ));
+    }
+  }
+
+  function handleSaved(editedClient: RawClient, newName: string, newIp: string, isStatic: boolean, dt: DeviceType) {
+    setClients((cs) => cs.map((c) =>
+      c.mac === editedClient.mac
+        ? { ...c, hostname: newName, ip: newIp, isStatic, deviceType: dt, configId: isStatic ? c.configId : undefined }
+        : c
+    ));
+    setEditing(null);
+    // Re-fetch from server so UCI overrides are confirmed reflected
+    router.refresh();
+  }
+
+  const offline = clients.filter((c) => !c.online).length;
+  const filtered = hideOffline ? clients.filter((c) => c.online) : clients;
+  const sorted = sortClients(filtered, sortKey, sortDir);
+
+  const cols: { key: SortKey; label: string; hide?: string }[] = [
+    { key: "hostname", label: "Hostname" },
+    { key: "ip", label: "IP Address", hide: "hidden sm:table-cell" },
+    { key: "mac", label: "MAC Address", hide: "hidden md:table-cell" },
+    { key: "type", label: "Reservation", hide: "hidden sm:table-cell" },
+    { key: "connection", label: "Connection", hide: "hidden sm:table-cell" },
+    { key: "status", label: "Status" },
+  ];
+
+  return (
+    <>
+      <div className="space-y-6">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-semibold">Clients</h1>
+            <p className="text-sm text-[var(--foreground-muted)] mt-0.5">Static reservations and active leases</p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap justify-end shrink-0">
+            <Badge variant="success"><Users className="w-3 h-3 mr-1" />{online} online</Badge>
+            <Badge variant="muted">{sorted.length} {hideOffline ? "shown" : "total"}</Badge>
+            {offline > 0 && (
+              <button
+                onClick={() => setHideOffline((v) => !v)}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                  hideOffline
+                    ? "bg-indigo-600/20 border-indigo-500/40 text-indigo-300 hover:bg-indigo-600/30"
+                    : "bg-transparent border-[var(--border)] text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:border-[var(--foreground-muted)]"
+                }`}
+              >
+                <Wifi className="w-3 h-3" />
+                {hideOffline ? "Show all" : `Hide offline (${offline})`}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <Card>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-[var(--border)]">
+                  {cols.map(({ key, label, hide }) => (
+                    <th
+                      key={key}
+                      onClick={() => handleSort(key)}
+                      className={`text-left pb-3 pr-6 cursor-pointer select-none ${hide ?? ""}`}
+                    >
+                      <div className="flex items-center text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider hover:text-[var(--foreground)] transition-colors">
+                        {label}
+                        <SortIcon col={key} sortKey={sortKey} sortDir={sortDir} />
+                      </div>
+                    </th>
+                  ))}
+                  <th className="pb-3 w-8" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {sorted.map((c) => (
+                  <tr key={c.mac} className="hover:bg-white/[0.02] transition-colors group">
+                    <td className="py-3 pr-6">
+                      <div className="flex items-center gap-2">
+                        <span className={c.online ? "text-indigo-400" : "text-[var(--foreground-muted)]"}>
+                          <DeviceIcon type={c.deviceType ?? detectType(c.hostname, c.mac)} />
+                        </span>
+                        <span className="font-medium">{c.hostname}</span>
+                      </div>
+                    </td>
+                    <td className="py-3 pr-6 font-mono text-indigo-300 hidden sm:table-cell">{c.ip || "—"}</td>
+                    <td className="py-3 pr-6 font-mono text-xs text-[var(--foreground-muted)] hidden md:table-cell">{c.mac}</td>
+                    <td className="py-3 pr-6 hidden sm:table-cell">
+                      <Badge variant={c.isStatic ? "accent" : "muted"}>
+                        {c.isStatic ? "Reserved" : "Dynamic"}
+                      </Badge>
+                    </td>
+                    <td className="py-3 pr-6 hidden sm:table-cell">
+                      <Badge variant={c.wifi ? "accent" : "muted"}>
+                        {c.wifi ? "WiFi" : "Ethernet"}
+                      </Badge>
+                    </td>
+                    <td className="py-3 pr-6">
+                      <div className="flex items-center gap-1.5">
+                        <span className={"w-1.5 h-1.5 rounded-full " + (c.online ? "bg-green-400" : "bg-zinc-600")} />
+                        <span className={"text-xs " + (c.online ? "text-green-400" : "text-[var(--foreground-muted)]")}>
+                          {c.online ? "Online" : "Offline"}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-3 pl-2">
+                      <RowMenu
+                        client={c}
+                        onEdit={() => setEditing(c)}
+                        onDelete={() => handleDelete(c)}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      </div>
+
+      {editing && (
+        <EditModal
+          client={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(newName, newIp, isStatic, dt) => handleSaved(editing, newName, newIp, isStatic, dt)}
+        />
+      )}
+    </>
+  );
+}

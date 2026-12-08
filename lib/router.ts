@@ -1,0 +1,108 @@
+import { log } from "./logger";
+
+const ROUTER_URL = process.env.ROUTER_URL || "http://192.168.2.1";
+const ROUTER_USER = process.env.ROUTER_USER || "root";
+const ROUTER_PASS = process.env.ROUTER_PASS || "";
+const ADGUARD_URL = process.env.ADGUARD_URL || "http://192.168.2.1:8080";
+const ADGUARD_USER = process.env.ADGUARD_USER || "";
+const ADGUARD_PASS = process.env.ADGUARD_PASS || "";
+
+let ubusToken: string | null = null;
+let tokenExpiry = 0;
+
+async function getUbusToken(): Promise<string> {
+  if (ubusToken && Date.now() < tokenExpiry) return ubusToken;
+
+  const res = await fetch(`${ROUTER_URL}/ubus`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "call",
+      params: [
+        "00000000000000000000000000000000",
+        "session",
+        "login",
+        { username: ROUTER_USER, password: ROUTER_PASS },
+      ],
+    }),
+  });
+
+  const data = await res.json();
+  ubusToken = data.result?.[1]?.ubus_rpc_session ?? "00000000000000000000000000000000";
+  tokenExpiry = Date.now() + 25 * 60 * 1000; // 25 min
+  return ubusToken!;
+}
+
+const UBUS_ERRORS: Record<number, string> = {
+  1: "Invalid command",
+  2: "Invalid argument",
+  3: "Method not found",
+  4: "Not found",
+  5: "No data",
+  6: "Permission denied",
+  7: "Timeout",
+  8: "Not supported",
+  9: "Unknown error",
+  10: "Connection failed",
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function ubus(object: string, method: string, params: Record<string, unknown> = {}): Promise<any> {
+  const t0 = Date.now();
+  let data = await ubusCall(object, method, params);
+  // rpcd drops every session when it restarts — re-login once and retry
+  if (data?.error) {
+    ubusToken = null;
+    tokenExpiry = 0;
+    data = await ubusCall(object, method, params);
+  }
+  const ms = Date.now() - t0;
+  const raw = data?.result;
+  if (!Array.isArray(raw)) {
+    const msg = data?.error?.message ?? JSON.stringify(data).slice(0, 160);
+    log.error("ubus error", { object, method, ms, err: msg });
+    throw new Error(`ubus ${object}.${method}: ${msg}`);
+  }
+  const [status, payload] = raw as [number, unknown];
+  if (typeof status === "number" && status !== 0) {
+    const err = `${UBUS_ERRORS[status] ?? `error ${status}`} [${status}]`;
+    log.error("ubus error", { object, method, ms, err });
+    throw new Error(`ubus ${object}.${method}: ${err}`);
+  }
+  log.debug("ubus ok", { object, method, ms });
+  return payload ?? null;
+}
+
+async function ubusCall(object: string, method: string, params: Record<string, unknown>) {
+  const token = await getUbusToken();
+  const res = await fetch(`${ROUTER_URL}/ubus`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    next: { revalidate: 0 },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "call",
+      params: [token, object, method, params],
+    }),
+  });
+  return res.json();
+}
+
+export async function adguard(path: string, method = "GET", body?: unknown) {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (ADGUARD_USER) {
+    headers["Authorization"] = `Basic ${Buffer.from(`${ADGUARD_USER}:${ADGUARD_PASS}`).toString("base64")}`;
+  }
+  const res = await fetch(`${ADGUARD_URL}${path}`, {
+    method,
+    headers,
+    next: { revalidate: 0 },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) return null;
+  const text = await res.text();
+  try { return JSON.parse(text); } catch { return text; }
+}

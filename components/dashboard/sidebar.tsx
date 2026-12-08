@@ -1,0 +1,152 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState } from "react";
+import { clsx } from "clsx";
+import {
+  LayoutDashboard, Users, Network, Shield, ShieldAlert, Wifi,
+  Settings, Activity, Router, Sun, Moon, Menu, X, HardDrive, Container, Lock,
+} from "lucide-react";
+import { useTheme } from "@/components/theme-provider";
+
+const nav = [
+  { href: "/", label: "Overview", icon: LayoutDashboard },
+  { href: "/clients", label: "Clients", icon: Users },
+  { href: "/network", label: "Network", icon: Network },
+  { href: "/firewall", label: "Firewall", icon: Shield },
+  { href: "/adguard", label: "AdGuard", icon: ShieldAlert },
+  { href: "/wifi", label: "WiFi", icon: Wifi },
+  { href: "/vpn", label: "VPN", icon: Lock },
+  { href: "/storage", label: "Storage", icon: HardDrive },
+  { href: "/containers", label: "Containers", icon: Container },
+  { href: "/logs", label: "Activity", icon: Activity },
+  { href: "/settings", label: "Settings", icon: Settings },
+];
+
+const ROUTER_NAME = process.env.NEXT_PUBLIC_ROUTER_NAME || "d4rknetwork";
+
+export function Sidebar() {
+  const path = usePathname();
+  const { theme, toggle } = useTheme();
+  const [open, setOpen] = useState(false);
+
+  const NavLinks = ({ onClick }: { onClick?: () => void }) => (
+    <>
+      {nav.map(({ href, label, icon: Icon }) => {
+        const active = path === href;
+        return (
+          <Link
+            key={href}
+            href={href}
+            onClick={onClick}
+            className={clsx(
+              "flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors",
+              active
+                ? "bg-indigo-500/15 text-[var(--nav-active-text)] font-medium"
+                : "text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)]"
+            )}
+          >
+            <Icon className="w-4 h-4 shrink-0" />
+            {label}
+          </Link>
+        );
+      })}
+    </>
+  );
+
+  return (
+    <>
+      {/* Mobile topbar */}
+      <div className="md:hidden fixed top-0 left-0 right-0 z-30 h-14 flex items-center justify-between px-4 border-b border-[var(--border)] bg-[var(--surface)]">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 rounded-lg bg-indigo-500/20 flex items-center justify-center">
+            <Router className="w-4 h-4 text-indigo-400" />
+          </div>
+          <span className="text-sm font-semibold text-[var(--foreground)]">{ROUTER_NAME}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={toggle}
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors"
+            aria-label="Toggle theme"
+          >
+            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+          <button
+            onClick={() => setOpen(true)}
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors"
+            aria-label="Open menu"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile drawer overlay */}
+      {open && (
+        <div
+          className="md:hidden fixed inset-0 z-40 bg-black/50"
+          onClick={() => setOpen(false)}
+        />
+      )}
+
+      {/* Mobile drawer */}
+      <div className={clsx(
+        "md:hidden fixed top-0 right-0 h-full w-64 z-50 flex flex-col border-l border-[var(--border)] bg-[var(--surface)] transition-transform duration-200",
+        open ? "translate-x-0" : "translate-x-full"
+      )}>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-lg bg-indigo-500/20 flex items-center justify-center">
+              <Router className="w-4 h-4 text-indigo-400" />
+            </div>
+            <div>
+              <div className="text-sm font-semibold text-[var(--foreground)]">{ROUTER_NAME}</div>
+            </div>
+          </div>
+          <button
+            onClick={() => setOpen(false)}
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors"
+            aria-label="Close menu"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
+          <NavLinks onClick={() => setOpen(false)} />
+        </nav>
+        <div className="px-5 py-4 border-t border-[var(--border)]">
+          <div className="text-[10px] text-[var(--foreground-muted)]">192.168.2.1</div>
+        </div>
+      </div>
+
+      {/* Desktop sidebar */}
+      <aside className="hidden md:flex fixed left-0 top-0 h-screen w-56 flex-col border-r border-[var(--border)] bg-[var(--surface)]">
+        <div className="flex items-center gap-2.5 px-5 py-5 border-b border-[var(--border)]">
+          <div className="w-7 h-7 rounded-lg bg-indigo-500/20 flex items-center justify-center">
+            <Router className="w-4 h-4 text-indigo-400" />
+          </div>
+          <div>
+            <div className="text-sm font-semibold text-[var(--foreground)]">{ROUTER_NAME}</div>
+          </div>
+        </div>
+
+        <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
+          <NavLinks />
+        </nav>
+
+        <div className="px-5 py-4 border-t border-[var(--border)] flex items-center justify-between">
+          <div className="text-[10px] text-[var(--foreground-muted)]">192.168.2.1</div>
+          <button
+            onClick={toggle}
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors"
+            aria-label="Toggle theme"
+          >
+            {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+      </aside>
+    </>
+  );
+}
