@@ -173,11 +173,20 @@ func (s *Server) handleToggleProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
-	profile, err := s.tunnels.SetEnabled(r.Context(), r.PathValue("id"), body.Enabled)
-	if err != nil {
-		s.writeTunnelError(w, err)
-		return
+	id := r.PathValue("id")
+	if body.Enabled {
+		conn, err := s.tunnels.Connect(r.Context(), id)
+		if err != nil {
+			s.writeTunnelError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, conn)
+	} else {
+		if err := s.tunnels.Disconnect(r.Context(), id); err != nil {
+			s.writeTunnelError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	}
-	writeJSON(w, http.StatusOK, profile)
 }
 
