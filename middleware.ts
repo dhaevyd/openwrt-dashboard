@@ -6,7 +6,7 @@ function logRequest(method: string, path: string, status: number, ms: number) {
   const fields = { method, path, status, ms };
   if (IS_PROD) {
     const level = status >= 500 ? "error" : status >= 400 ? "warn" : "info";
-    process.stdout.write(JSON.stringify({ ts: new Date().toISOString(), level, msg: "request", ...fields }) + "\n");
+    console.log(JSON.stringify({ ts: new Date().toISOString(), level, msg: "request", ...fields }));
   } else {
     const color = status >= 500 ? "\x1b[31m" : status >= 400 ? "\x1b[33m" : "\x1b[32m";
     console.log(`${color}${method} ${path} ${status}\x1b[0m \x1b[90m${ms}ms\x1b[0m`);
