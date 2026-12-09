@@ -19,7 +19,7 @@ function barColor(pct: number) {
 
 function UsageBar({ pct, className = "" }: { pct: number; className?: string }) {
   return (
-    <div className={`h-1.5 rounded-full bg-white/10 overflow-hidden ${className}`}>
+    <div className={`w-full h-1.5 rounded-full bg-white/10 overflow-hidden ${className}`}>
       <div className={`h-full rounded-full transition-all ${barColor(pct)}`} style={{ width: `${Math.min(pct, 100)}%` }} />
     </div>
   );
@@ -126,7 +126,7 @@ function GroupSection({ group, defaultOpen }: { group: Group; defaultOpen: boole
       </button>
 
       {open && (
-        <div className="mt-2 space-y-2 pl-5">
+        <div className="mt-2 space-y-2 pl-2 sm:pl-5">
           {!group.empty && (
             <div className="sm:hidden rounded-lg border border-[var(--border)] bg-white/[0.02] px-3 py-2 space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs">
@@ -169,7 +169,7 @@ function BlockSection({ devices }: { devices: BlockDevice[] }) {
         </span>
       </button>
       {open && (
-        <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 pl-5">
+        <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 pl-2 sm:pl-5">
           {devices.length === 0 ? (
             <p className="text-xs text-[var(--foreground-muted)] py-1">No block devices found.</p>
           ) : (

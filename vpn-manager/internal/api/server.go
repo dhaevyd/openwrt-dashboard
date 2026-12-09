@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -69,6 +70,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("PATCH /api/v1/vpn/providers/{id}", s.auth(http.HandlerFunc(s.handleUpdateProvider)))
 	mux.Handle("DELETE /api/v1/vpn/providers/{id}", s.auth(http.HandlerFunc(s.handleDeleteProvider)))
 	mux.Handle("GET /api/v1/vpn/events/stream", s.auth(http.HandlerFunc(s.handleEventStream)))
+	mux.Handle("GET /api/v1/vpn/connectivity", s.auth(http.HandlerFunc(s.handleConnectivity)))
 
 	return s.withLogging(mux)
 }
@@ -177,6 +179,64 @@ func (r *statusRecorder) Flush() {
 func (r *statusRecorder) WriteHeader(code int) {
 	r.status = code
 	r.ResponseWriter.WriteHeader(code)
+}
+
+type connectivityResponse struct {
+	Internet    bool   `json:"internet"`
+	WanOK       bool   `json:"wan_ok"`
+	WanGateway  string `json:"wan_gateway,omitempty"`
+	VpnServerOK bool   `json:"vpn_server_ok"`
+	Error       string `json:"error,omitempty"`
+}
+
+func (s *Server) handleConnectivity(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+
+	resp := connectivityResponse{}
+
+	// WAN gateway check — standard default for the router
+	const wanGW = "192.168.1.254"
+	resp.WanGateway = wanGW
+	conn, err := (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "tcp", wanGW+":80")
+	if err == nil {
+		conn.Close()
+		resp.WanOK = true
+	}
+
+	// Internet check via DNS resolution
+	addrs, err := net.DefaultResolver.LookupHost(ctx, "one.one.one.one")
+	if err == nil && len(addrs) > 0 {
+		resp.Internet = true
+	}
+
+	// VPN server reachability — probe the first peer endpoint across active profiles
+	profiles, lerr := s.tunnels.List(ctx)
+	resp.VpnServerOK = true // optimistic default when no peers configured
+	if lerr == nil {
+		for _, p := range profiles {
+			for _, peer := range p.Peers {
+				if peer.Endpoint == "" {
+					continue
+				}
+				host := peer.Endpoint
+				// strip port if present so we can dial with our own timeout
+				if h, _, splitErr := net.SplitHostPort(peer.Endpoint); splitErr == nil {
+					host = h + ":51820"
+				}
+				pc, dialErr := (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "udp", host)
+				if dialErr != nil {
+					resp.VpnServerOK = false
+					resp.Error = dialErr.Error()
+				} else {
+					pc.Close()
+				}
+				goto done
+			}
+		}
+	}
+done:
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {

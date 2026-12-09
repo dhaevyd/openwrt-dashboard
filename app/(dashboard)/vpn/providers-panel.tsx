@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Cloud, Plus, Trash2, X, Check, AlertTriangle, ChevronDown, Pencil } from "lucide-react";
+import { usePasswordPrompt } from "@/components/dashboard/password-prompt";
 
 export type Capabilities = {
   login: boolean;
@@ -80,11 +81,14 @@ function CapabilityChips({ caps }: { caps: Capabilities }) {
 export function ProvidersPanel({
   initialAdapters,
   initialAccounts,
+  requireDashboardAuth = false,
 }: {
   initialAdapters: ProviderAdapter[];
   initialAccounts: ProviderAccount[];
+  requireDashboardAuth?: boolean;
 }) {
   const router = useRouter();
+  const askPassword = usePasswordPrompt();
   const [adapters, setAdapters] = useState(() => sortAdapters(initialAdapters));
   const [accounts, setAccounts] = useState(initialAccounts);
   const [open, setOpen] = useState(false);
@@ -191,9 +195,22 @@ export function ProvidersPanel({
     if (!confirm(
       `Remove provider "${label}"?\n\nAny tunnels linked to this provider will have their WireGuard interfaces removed from the router when deleted. The provider record is removed now.\n\nThis cannot be undone.`
     )) return;
+
+    const dashboardPassword = requireDashboardAuth
+      ? await askPassword({
+          title: `Remove provider "${label}"`,
+          description: "The provider record is removed now. Linked tunnels keep their interfaces until deleted.",
+          confirmLabel: "Remove",
+        })
+      : null;
+    if (requireDashboardAuth && !dashboardPassword) return;
+
     setBusy(true);
     try {
-      const res = await fetch(`/api/vpn/providers/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/vpn/providers/${id}`, {
+        method: "DELETE",
+        headers: dashboardPassword ? { "x-dashboard-password": dashboardPassword } : undefined,
+      });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data?.error ?? "delete failed");
@@ -235,12 +252,20 @@ export function ProvidersPanel({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[var(--border)]">
-              {["Provider", "Type", "Status", "Protocol", "Capabilities", "Credentials", ""].map((h) => (
+              {[
+                { label: "Provider", cls: "" },
+                { label: "Type", cls: "" },
+                { label: "Status", cls: "" },
+                { label: "Protocol", cls: "hidden sm:table-cell" },
+                { label: "Capabilities", cls: "hidden sm:table-cell" },
+                { label: "Credentials", cls: "hidden sm:table-cell" },
+                { label: "", cls: "" },
+              ].map(({ label, cls }) => (
                 <th
-                  key={h}
-                  className="text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3"
+                  key={label}
+                  className={`text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3 ${cls}`}
                 >
-                  {h}
+                  {label}
                 </th>
               ))}
             </tr>
@@ -273,11 +298,11 @@ export function ProvidersPanel({
                     </Badge>
                   )}
                 </td>
-                <td className="px-4 py-3 font-mono text-xs text-[var(--foreground-muted)]">{a.protocol || "—"}</td>
-                <td className="px-4 py-3">
+                <td className="hidden sm:table-cell px-4 py-3 font-mono text-xs text-[var(--foreground-muted)]">{a.protocol || "—"}</td>
+                <td className="hidden sm:table-cell px-4 py-3">
                   <CapabilityChips caps={a.capabilities} />
                 </td>
-                <td className="px-4 py-3">
+                <td className="hidden sm:table-cell px-4 py-3">
                   <Badge variant={a.has_credentials ? "success" : "muted"}>
                     {a.has_credentials ? "stored (encrypted)" : "none"}
                   </Badge>

@@ -97,8 +97,15 @@ export function PortForward({ rules: initial }: { rules: Rule[] }) {
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-[var(--border)]">
-            {["Name", "Ext Port", "Internal IP", "Int Port", "Proto", ""].map((h) => (
-              <th key={h} className="text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3">{h}</th>
+            {[
+              { label: "Name", cls: "" },
+              { label: "Ext Port", cls: "" },
+              { label: "Internal IP", cls: "" },
+              { label: "Int Port", cls: "hidden sm:table-cell" },
+              { label: "Proto", cls: "hidden sm:table-cell" },
+              { label: "", cls: "" },
+            ].map(({ label, cls }) => (
+              <th key={label} className={`text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3 ${cls}`}>{label}</th>
             ))}
           </tr>
         </thead>
@@ -118,10 +125,10 @@ export function PortForward({ rules: initial }: { rules: Rule[] }) {
                 <td className="px-3 py-2">
                   <input value={editForm.dest_ip} onChange={(e) => setEditForm((f) => ({ ...f, dest_ip: e.target.value }))} placeholder="192.168.2.x" className={inputCls} />
                 </td>
-                <td className="px-3 py-2">
+                <td className="px-3 py-2 hidden sm:table-cell">
                   <input value={editForm.dest_port} onChange={(e) => setEditForm((f) => ({ ...f, dest_port: e.target.value }))} placeholder="8080" className={inputCls} />
                 </td>
-                <td className="px-3 py-2">
+                <td className="px-3 py-2 hidden sm:table-cell">
                   <ProtoSelect value={editForm.proto} onChange={(v) => setEditForm((f) => ({ ...f, proto: v }))} />
                 </td>
                 <td className="px-3 py-2">
@@ -142,8 +149,8 @@ export function PortForward({ rules: initial }: { rules: Rule[] }) {
                 <td className="px-4 py-3 font-medium">{r.name}</td>
                 <td className="px-4 py-3 font-mono text-xs text-indigo-400">{r.src_dport}</td>
                 <td className="px-4 py-3 font-mono text-xs">{r.dest_ip}</td>
-                <td className="px-4 py-3 font-mono text-xs">{r.dest_port}</td>
-                <td className="px-4 py-3"><Badge variant="muted">{r.proto}</Badge></td>
+                <td className="px-4 py-3 font-mono text-xs hidden sm:table-cell">{r.dest_port}</td>
+                <td className="px-4 py-3 hidden sm:table-cell"><Badge variant="muted">{r.proto}</Badge></td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-3">
                     <button onClick={() => startEdit(r)} disabled={busy === r.id} title="Edit"
@@ -170,10 +177,10 @@ export function PortForward({ rules: initial }: { rules: Rule[] }) {
               <td className="px-3 py-2">
                 <input value={form.dest_ip} onChange={(e) => setForm((f) => ({ ...f, dest_ip: e.target.value }))} placeholder="192.168.2.x" className={inputCls} />
               </td>
-              <td className="px-3 py-2">
+              <td className="px-3 py-2 hidden sm:table-cell">
                 <input value={form.dest_port} onChange={(e) => setForm((f) => ({ ...f, dest_port: e.target.value }))} placeholder="8080" className={inputCls} />
               </td>
-              <td className="px-3 py-2">
+              <td className="px-3 py-2 hidden sm:table-cell">
                 <ProtoSelect value={form.proto} onChange={(v) => setForm((f) => ({ ...f, proto: v }))} />
               </td>
               <td className="px-3 py-2">

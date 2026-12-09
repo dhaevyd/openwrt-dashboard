@@ -28,7 +28,7 @@ export function PackageList({ packages }: Props) {
         />
       </div>
 
-      <div className="max-h-72 overflow-y-auto rounded-lg border border-[var(--border)]">
+      <div className="max-h-72 overflow-x-auto overflow-y-auto rounded-lg border border-[var(--border)]">
         <table className="w-full text-xs">
           <thead className="sticky top-0 bg-[var(--surface)] border-b border-[var(--border)]">
             <tr>

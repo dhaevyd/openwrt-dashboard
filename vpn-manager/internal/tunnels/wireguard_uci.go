@@ -32,9 +32,9 @@ func (d *WGDriver) Validate(p Profile) error {
 // Prepare writes the UCI sections for this profile (replacing any previous
 // ones) and reloads network configuration, without bringing it up.
 func (d *WGDriver) Prepare(ctx context.Context, p Profile) (string, error) {
-	iface := InterfaceName(p.ID)
+	iface := InterfaceName(p.Name)
 	if iface == "" {
-		return "", fmt.Errorf("profile %s: cannot derive interface name", p.ID)
+		return "", fmt.Errorf("profile %s: cannot derive interface name from name %q", p.ID, p.Name)
 	}
 
 	if err := d.removeSections(ctx, iface); err != nil {
@@ -276,42 +276,71 @@ func parseWGDump(out string) []PeerStats {
 	return stats
 }
 
-
 // ensureFirewallZone creates a firewall zone for the VPN interface with
-// masquerade enabled so policy-routed clients get proper NAT.
+// masquerade enabled so policy-routed clients get proper NAT. It also adds a
+// lan -> zone forwarding rule: fw4 zones default to forward=REJECT, so without
+// it every policy-routed client is blocked even while the tunnel is up.
 func ensureFirewallZone(ctx context.Context, iface string) error {
 	// Find an existing zone for this interface or create one.
 	out, _ := commandRunner(ctx, "uci", "show", "firewall")
 	zoneName := "vpnman_" + iface
-	if strings.Contains(out, ".network='"+iface+"'") || strings.Contains(out, ".network="+iface) {
-		return nil // already exists
-	}
-	section, err := commandRunner(ctx, "uci", "add", "firewall", "zone")
-	if err != nil {
-		return fmt.Errorf("uci add firewall zone: %w", err)
-	}
-	section = strings.TrimSpace(section)
-	if section == "" {
-		section = "@zone[-1]"
-	}
-	cmds := [][]string{
-		{"uci", "set", "firewall." + section + ".name=" + zoneName},
-		{"uci", "set", "firewall." + section + ".network=" + iface},
-		{"uci", "set", "firewall." + section + ".input=REJECT"},
-		{"uci", "set", "firewall." + section + ".output=ACCEPT"},
-		{"uci", "set", "firewall." + section + ".forward=REJECT"},
-		{"uci", "set", "firewall." + section + ".masq=1"},
-		{"uci", "set", "firewall." + section + ".mtu_fix=1"},
-	}
-	for _, cmd := range cmds {
-		if _, err := commandRunner(ctx, cmd[0], cmd[1:]...); err != nil {
-			return fmt.Errorf("uci set firewall zone field: %w", err)
+	if !strings.Contains(out, ".network='"+iface+"'") && !strings.Contains(out, ".network="+iface) {
+		section, err := commandRunner(ctx, "uci", "add", "firewall", "zone")
+		if err != nil {
+			return fmt.Errorf("uci add firewall zone: %w", err)
 		}
+		section = strings.TrimSpace(section)
+		if section == "" {
+			section = "@zone[-1]"
+		}
+		cmds := [][]string{
+			{"uci", "set", "firewall." + section + ".name=" + zoneName},
+			{"uci", "set", "firewall." + section + ".network=" + iface},
+			{"uci", "set", "firewall." + section + ".input=REJECT"},
+			{"uci", "set", "firewall." + section + ".output=ACCEPT"},
+			{"uci", "set", "firewall." + section + ".forward=REJECT"},
+			{"uci", "set", "firewall." + section + ".masq=1"},
+			{"uci", "set", "firewall." + section + ".mtu_fix=1"},
+		}
+		for _, cmd := range cmds {
+			if _, err := commandRunner(ctx, cmd[0], cmd[1:]...); err != nil {
+				return fmt.Errorf("uci set firewall zone field: %w", err)
+			}
+		}
+	}
+	if err := ensureLanForwarding(ctx, zoneName); err != nil {
+		return err
 	}
 	if _, err := commandRunner(ctx, "uci", "commit", "firewall"); err != nil {
 		return fmt.Errorf("uci commit firewall: %w", err)
 	}
 	_, _ = commandRunner(ctx, "service", "firewall", "reload")
+	return nil
+}
+
+// ensureLanForwarding makes sure lan traffic may be forwarded into zoneName.
+func ensureLanForwarding(ctx context.Context, zoneName string) error {
+	out, err := commandRunner(ctx, "uci", "show", "firewall")
+	if err != nil {
+		return fmt.Errorf("uci show firewall: %w", err)
+	}
+	if strings.Contains(out, ".dest='"+zoneName+"'") || strings.Contains(out, ".dest="+zoneName) {
+		return nil
+	}
+	section, err := commandRunner(ctx, "uci", "add", "firewall", "forwarding")
+	if err != nil {
+		return fmt.Errorf("uci add firewall forwarding: %w", err)
+	}
+	section = strings.TrimSpace(section)
+	if section == "" {
+		return fmt.Errorf("uci add firewall forwarding: empty section")
+	}
+	if _, err := commandRunner(ctx, "uci", "set", "firewall."+section+".src=lan"); err != nil {
+		return fmt.Errorf("uci set forwarding src: %w", err)
+	}
+	if _, err := commandRunner(ctx, "uci", "set", "firewall."+section+".dest="+zoneName); err != nil {
+		return fmt.Errorf("uci set forwarding dest: %w", err)
+	}
 	return nil
 }
 
@@ -323,12 +352,17 @@ func removeFirewallZone(ctx context.Context, iface string) {
 	}
 	zoneName := "vpnman_" + iface
 	for _, line := range strings.Split(out, "\n") {
-		if strings.Contains(line, ".name="+zoneName) || strings.Contains(line, ".name='"+zoneName+"'") {
-			parts := strings.SplitN(strings.TrimSpace(line), ".", 2)
-			if len(parts) == 2 {
-				section := strings.SplitN(parts[1], ".", 2)[0]
-				_, _ = commandRunner(ctx, "uci", "delete", "firewall."+section)
-			}
+		trimmed := strings.TrimSpace(line)
+		isZone := strings.Contains(trimmed, ".name="+zoneName) || strings.Contains(trimmed, ".name='"+zoneName+"'")
+		isForwarding := strings.Contains(trimmed, ".dest="+zoneName) || strings.Contains(trimmed, ".dest='"+zoneName+"'") ||
+			strings.Contains(trimmed, ".src="+zoneName) || strings.Contains(trimmed, ".src='"+zoneName+"'")
+		if !isZone && !isForwarding {
+			continue
+		}
+		parts := strings.SplitN(trimmed, ".", 2)
+		if len(parts) == 2 {
+			section := strings.SplitN(parts[1], ".", 2)[0]
+			_, _ = commandRunner(ctx, "uci", "delete", "firewall."+section)
 		}
 	}
 	_, _ = commandRunner(ctx, "uci", "commit", "firewall")
@@ -366,13 +400,16 @@ func (d *WGDriver) removeSections(ctx context.Context, iface string) error {
 }
 
 // InterfaceName derives the managed interface name for a profile.
-func InterfaceName(profileID string) string {
+// It uses the profile name so the UCI interface is human-readable.
+func InterfaceName(profileName string) string {
 	var b strings.Builder
-	for _, r := range strings.ToLower(profileID) {
+	for _, r := range strings.ToLower(profileName) {
 		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
 			b.WriteRune(r)
+		} else if r == '-' || r == '_' || r == ' ' {
+			b.WriteRune('_')
 		}
-		if b.Len() == 10 {
+		if b.Len() == 11 {
 			break
 		}
 	}

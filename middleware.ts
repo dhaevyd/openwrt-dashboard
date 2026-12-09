@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth-edge";
 
 const IS_PROD = process.env.NODE_ENV === "production";
+
+// Reachable without a session.
+const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/auth/logout", "/icon.svg", "/favicon.ico"]);
 
 function logRequest(method: string, path: string, status: number, ms: number) {
   const fields = { method, path, status, ms };
@@ -13,27 +17,40 @@ function logRequest(method: string, path: string, status: number, ms: number) {
   }
 }
 
-export function middleware(req: NextRequest) {
-  // Only log API routes — skip static assets and page navigations
-  if (!req.nextUrl.pathname.startsWith("/api/")) {
+export async function middleware(req: NextRequest) {
+  const { pathname } = req.nextUrl;
+  const isApi = pathname.startsWith("/api/");
+  const t0 = Date.now();
+
+  // Assets and the login surface are always public.
+  if (PUBLIC_PATHS.has(pathname)) {
     return NextResponse.next();
   }
 
-  const t0 = Date.now();
+  const authDisabled = (process.env.DASHBOARD_AUTH ?? "true").toLowerCase() === "false";
+  const session = authDisabled ? null : await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
+  if (!authDisabled && !session) {
+    if (isApi) {
+      logRequest(req.method, pathname, 401, Date.now() - t0);
+      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    }
+    const url = req.nextUrl.clone();
+    url.pathname = "/login";
+    url.search = "";
+    if (pathname !== "/") url.searchParams.set("next", pathname);
+    return NextResponse.redirect(url);
+  }
+
   const res = NextResponse.next();
-
-  // Next.js middleware can't await the response body, so we log on the way out
-  // with the status from the response headers (default 200 if not overridden).
-  res.headers.set("x-request-start", String(t0));
-
-  // Log after response is constructed
-  queueMicrotask(() => {
-    logRequest(req.method, req.nextUrl.pathname, res.status, Date.now() - t0);
-  });
-
+  if (isApi) {
+    res.headers.set("x-request-start", String(t0));
+    queueMicrotask(() => {
+      logRequest(req.method, pathname, res.status, Date.now() - t0);
+    });
+  }
   return res;
 }
 
 export const config = {
-  matcher: "/api/:path*",
+  matcher: ["/((?!_next/static|_next/image).*)"],
 };

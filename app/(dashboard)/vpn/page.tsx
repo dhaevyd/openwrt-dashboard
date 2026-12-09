@@ -3,8 +3,14 @@ import { type DeviceView, type PolicyView, type RoutingStatus } from "./routing-
 import { ProvidersPanel, type ProviderAccount, type ProviderAdapter } from "./providers-panel";
 import { VpnRefresh } from "./vpn-refresh";
 import { VpnAgentControls } from "./vpn-agent-controls";
+import { vpnApiBase } from "@/lib/vpn-agent";
+import { authEnabled } from "@/lib/auth";
 
-const BASE = process.env.VPN_API_URL || "http://192.168.2.1:8787";
+// Never prerender: router/agent data must be fetched at request time.
+export const dynamic = "force-dynamic";
+
+const BASE = vpnApiBase();
+const DASHBOARD_AUTH_ON = authEnabled();
 const TOKEN = process.env.VPN_API_TOKEN || "";
 
 type DaemonStatus = {
@@ -90,14 +96,23 @@ export default async function VpnPage() {
               {proto.name}
             </span>
           ))}
-          <VpnAgentControls />
           <VpnRefresh />
         </div>
+      </div>
+
+      {/* Agent lifecycle — dashboard owns deploy/remove and compatibility checks */}
+      <div>
+        <div className="flex items-center gap-2 mb-3">
+          <span className="text-xs font-mono text-[var(--foreground-muted)]">AGENT</span>
+          <h2 className="text-lg font-semibold">vpn-manager daemon</h2>
+        </div>
+        <VpnAgentControls requireDashboardAuth={DASHBOARD_AUTH_ON} />
       </div>
 
       <ProvidersPanel
         initialAdapters={providersRes.data.adapters ?? []}
         initialAccounts={providersRes.data.accounts ?? []}
+        requireDashboardAuth={DASHBOARD_AUTH_ON}
       />
 
       {currentStep >= 2 && (
@@ -108,6 +123,7 @@ export default async function VpnPage() {
           initialDevices={devicesRes.data.devices ?? []}
           providers={providersRes.data.accounts ?? []}
           error={error}
+          requireDashboardAuth={DASHBOARD_AUTH_ON}
         />
       )}
     </div>

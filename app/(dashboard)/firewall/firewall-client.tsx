@@ -120,11 +120,12 @@ export function FirewallClient({ zones, rules: initialRules }: { zones: Zone[]; 
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-[var(--border)]">
-                {["Name", "Input", "Output", "Forward", "Masquerade", "MTU Fix"].map((h) => (
-                  <th key={h} className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">
-                    {h}
-                  </th>
-                ))}
+                <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Name</th>
+                <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Input</th>
+                <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Output</th>
+                <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Forward</th>
+                <th className="hidden sm:table-cell text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Masquerade</th>
+                <th className="hidden sm:table-cell text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">MTU Fix</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
@@ -134,10 +135,10 @@ export function FirewallClient({ zones, rules: initialRules }: { zones: Zone[]; 
                   <td className="px-4 py-3">{policyBadge(z.input)}</td>
                   <td className="px-4 py-3">{policyBadge(z.output)}</td>
                   <td className="px-4 py-3">{policyBadge(z.forward)}</td>
-                  <td className="px-4 py-3">
+                  <td className="hidden sm:table-cell px-4 py-3">
                     {z.masq === "1" ? <Badge variant="success">Yes</Badge> : <span className="text-[var(--foreground-muted)] text-xs">No</span>}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="hidden sm:table-cell px-4 py-3">
                     {z.mtu_fix === "1" ? <Badge variant="accent">Yes</Badge> : <span className="text-[var(--foreground-muted)] text-xs">No</span>}
                   </td>
                 </tr>
@@ -169,23 +170,26 @@ export function FirewallClient({ zones, rules: initialRules }: { zones: Zone[]; 
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-[var(--border)]">
-                  {["Name", "Source", "Destination", "Protocol", "Target", "Src Port", "Dest Port", ""].map((h) => (
-                    <th key={h} className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">
-                      {h}
-                    </th>
-                  ))}
+                  <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Name</th>
+                  <th className="hidden sm:table-cell text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Source</th>
+                  <th className="hidden sm:table-cell text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Destination</th>
+                  <th className="hidden sm:table-cell text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Protocol</th>
+                  <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Target</th>
+                  <th className="hidden sm:table-cell text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Src Port</th>
+                  <th className="hidden sm:table-cell text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Dest Port</th>
+                  <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
                 {rules.map((r) => (
                   <tr key={r.id} className="hover:bg-[var(--nav-hover)] transition-colors">
                     <td className="px-4 py-3 font-medium">{r.name || <span className="text-[var(--foreground-muted)]">—</span>}</td>
-                    <td className="px-4 py-3 font-mono text-xs">{r.src || "any"}</td>
-                    <td className="px-4 py-3 font-mono text-xs">{r.dest || "any"}</td>
-                    <td className="px-4 py-3 font-mono text-xs">{r.proto || "any"}</td>
+                    <td className="hidden sm:table-cell px-4 py-3 font-mono text-xs">{r.src || "any"}</td>
+                    <td className="hidden sm:table-cell px-4 py-3 font-mono text-xs">{r.dest || "any"}</td>
+                    <td className="hidden sm:table-cell px-4 py-3 font-mono text-xs">{r.proto || "any"}</td>
                     <td className="px-4 py-3">{policyBadge(r.target ?? "")}</td>
-                    <td className="px-4 py-3 font-mono text-xs">{r.src_port || <span className="text-[var(--foreground-muted)]">—</span>}</td>
-                    <td className="px-4 py-3 font-mono text-xs">{r.dest_port || <span className="text-[var(--foreground-muted)]">—</span>}</td>
+                    <td className="hidden sm:table-cell px-4 py-3 font-mono text-xs">{r.src_port || <span className="text-[var(--foreground-muted)]">—</span>}</td>
+                    <td className="hidden sm:table-cell px-4 py-3 font-mono text-xs">{r.dest_port || <span className="text-[var(--foreground-muted)]">—</span>}</td>
                     <td className="px-4 py-3">
                       <button
                         onClick={() => deleteRule(r.id)}

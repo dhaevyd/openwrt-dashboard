@@ -1,11 +1,19 @@
 #!/bin/sh /etc/rc.common
 # procd service definition for vpn-manager (OpenWrt 25.x / apk era)
+#
+# The versioned binary is used as PROG so the running process name carries the
+# version (e.g. vpn-manager-0.0.4), making stale deploys obvious.
 
 START=95
 STOP=10
 USE_PROCD=1
 
+VERSION_FILE=/etc/vpn-manager/version
 PROG=/usr/sbin/vpn-manager
+if [ -r "$VERSION_FILE" ]; then
+	V=$(cat "$VERSION_FILE")
+	[ -n "$V" ] && [ -x "/usr/sbin/vpn-manager-$V" ] && PROG="/usr/sbin/vpn-manager-$V"
+fi
 CONFIG_FILE=/etc/vpn-manager/config.json
 
 start_service() {

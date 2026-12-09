@@ -1,11 +1,22 @@
 // Server-side proxy to the on-router VPN Manager daemon.
 // The bearer token stays on the server; the browser never sees it.
 import { NextRequest, NextResponse } from "next/server";
+import { vpnApiBase } from "@/lib/vpn-agent";
+import { requireDashboardPassword } from "@/lib/auth";
 
-const BASE = process.env.VPN_API_URL || "http://192.168.2.1:8787";
+const BASE = vpnApiBase();
 const TOKEN = process.env.VPN_API_TOKEN || "";
 
 async function forward(req: NextRequest, path: string[]) {
+  // Destructive VPN actions require the dashboard password when auth is on.
+  const sensitive = req.method === "DELETE" && (path[0] === "providers" || path[0] === "profiles");
+  if (sensitive) {
+    const password = req.headers.get("x-dashboard-password");
+    if (!(await requireDashboardPassword(password))) {
+      return NextResponse.json({ error: "Dashboard password required for this action" }, { status: 403 });
+    }
+  }
+
   if (!TOKEN) {
     return NextResponse.json({ error: "VPN_API_TOKEN is not configured" }, { status: 500 });
   }

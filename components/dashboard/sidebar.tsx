@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { clsx } from "clsx";
 import {
   LayoutDashboard, Users, Network, Shield, ShieldAlert, Wifi,
-  Settings, Activity, Router, Sun, Moon, Menu, X, HardDrive, Container, Lock,
+  Settings, Activity, Router, Sun, Moon, Menu, X, HardDrive, Container, Lock, LogOut,
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 
@@ -24,11 +24,34 @@ const nav = [
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-export function Sidebar({ routerName = "d4rknetwork" }: { routerName?: string }) {
+export function Sidebar({
+  routerName = "d4rknetwork",
+  routerAddress = "192.168.2.1",
+  authEnabled = true,
+}: {
+  routerName?: string;
+  routerAddress?: string;
+  authEnabled?: boolean;
+}) {
   const path = usePathname();
   const router = useRouter();
   const { theme, toggle } = useTheme();
   const [open, setOpen] = useState(false);
+
+  const logout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    window.location.href = "/login";
+  };
+
+  const AddressPill = () => (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--nav-hover)] px-2.5 py-1 text-[10px] font-mono text-[var(--foreground-muted)]"
+      title="Router address (ROUTER_URL)"
+    >
+      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400/90" />
+      {routerAddress}
+    </span>
+  );
 
   // Warm the RSC payload for every page after first paint so navigation feels
   // instant ("preload the next slides" behaviour). Staggered to avoid a burst.
@@ -132,8 +155,18 @@ export function Sidebar({ routerName = "d4rknetwork" }: { routerName?: string })
         <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
           <NavLinks onClick={() => setOpen(false)} />
         </nav>
-        <div className="px-5 py-4 border-t border-[var(--border)]">
-          <div className="text-[10px] text-[var(--foreground-muted)]">192.168.2.1</div>
+        <div className="px-5 py-4 border-t border-[var(--border)] flex items-center justify-between gap-2">
+          <AddressPill />
+          {authEnabled && (
+            <button
+              onClick={() => void logout()}
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--foreground-muted)] hover:text-red-300 hover:bg-[var(--nav-hover)] transition-colors"
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -152,15 +185,27 @@ export function Sidebar({ routerName = "d4rknetwork" }: { routerName?: string })
           <NavLinks />
         </nav>
 
-        <div className="px-5 py-4 border-t border-[var(--border)] flex items-center justify-between">
-          <div className="text-[10px] text-[var(--foreground-muted)]">192.168.2.1</div>
-          <button
-            onClick={toggle}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors"
-            aria-label="Toggle theme"
-          >
-            {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-          </button>
+        <div className="px-5 py-4 border-t border-[var(--border)] flex items-center justify-between gap-2">
+          <AddressPill />
+          <div className="flex items-center gap-1">
+            <button
+              onClick={toggle}
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors"
+              aria-label="Toggle theme"
+            >
+              {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            </button>
+            {authEnabled && (
+              <button
+                onClick={() => void logout()}
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--foreground-muted)] hover:text-red-300 hover:bg-[var(--nav-hover)] transition-colors"
+                aria-label="Sign out"
+                title="Sign out"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       </aside>
     </>

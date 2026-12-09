@@ -30,7 +30,8 @@ func (m *Manager) CreatePolicy(ctx context.Context, in NewPolicyInput) (storage.
 		in.Scope = "default"
 	}
 	if in.Fallback == "" {
-		in.Fallback = "block"
+		// Default fail-open: tunnel down means normal WAN routing, not blackhole.
+		in.Fallback = "allow"
 	}
 
 	switch in.Scope {

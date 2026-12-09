@@ -1,4 +1,6 @@
-import { ubus } from "@/lib/router";
+import { invalidateRouterAuth, ubus } from "@/lib/router";
+import { setRouterPassword } from "@/lib/router-credentials";
+import { requireDashboardPassword } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 
 // rpcd answers `uci apply` with UBUS_STATUS_NOT_FOUND when nothing is left staged
@@ -13,9 +15,17 @@ export async function POST(req: NextRequest) {
   try {
     let result;
     switch (action) {
-      case "reboot":
+      case "reboot": {
+        const dashboardPassword =
+          (typeof params.dashboardPassword === "string" ? params.dashboardPassword : "") ||
+          req.headers.get("x-dashboard-password") ||
+          "";
+        if (!(await requireDashboardPassword(dashboardPassword))) {
+          return NextResponse.json({ error: "Dashboard password required to reboot the router" }, { status: 403 });
+        }
         result = await ubus("system", "reboot");
         break;
+      }
       case "interface_up":
         result = await ubus(`network.interface.${params.interface}`, "up");
         break;
@@ -125,9 +135,20 @@ export async function POST(req: NextRequest) {
       case "network_reload":
         result = await ubus("uci", "reload_config");
         break;
-      case "password_set":
+      case "password_set": {
+        const dashboardPassword =
+          (typeof params.dashboardPassword === "string" ? params.dashboardPassword : "") ||
+          req.headers.get("x-dashboard-password") ||
+          "";
+        if (!(await requireDashboardPassword(dashboardPassword))) {
+          return NextResponse.json({ error: "Dashboard password required to change the router password" }, { status: 403 });
+        }
         result = await ubus("luci", "setPassword", { username: params.user ?? "root", password: params.password });
+        // Keep the dashboard's own router access working without editing .env.
+        await setRouterPassword(String(params.password));
+        invalidateRouterAuth();
         break;
+      }
       case "timezone_set": {
         await ubus("uci", "set", { config: "system", section: "@system[0]", values: { timezone: params.timezone, zonename: params.zonename } });
         await ubus("uci", "commit", { config: "system" });

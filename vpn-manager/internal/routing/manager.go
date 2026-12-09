@@ -93,10 +93,11 @@ func (m *Manager) reconcileLocked(ctx context.Context) (Status, error) {
 	cfgText, rendered, strict, err := Render(RenderInput{
 		Policies: policies,
 		InterfaceFor: func(profileID string) string {
-			if _, gerr := m.store.GetProfile(ctx, profileID); gerr != nil {
+			rec, gerr := m.store.GetProfile(ctx, profileID)
+			if gerr != nil {
 				return ""
 			}
-			return tunnels.InterfaceName(profileID)
+			return tunnels.InterfaceName(rec.Name)
 		},
 		Uplink: m.uplink,
 	})

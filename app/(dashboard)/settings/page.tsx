@@ -8,9 +8,14 @@ import { ServiceList } from "./service-list";
 import { TimezonePicker } from "./timezone-picker";
 import { PackageList } from "./package-list";
 import { DashboardNameForm } from "./dashboard-name-form";
+import { DashboardCredentialsForm } from "./dashboard-credentials-form";
+import { authEnabled, getAuthUser, usesEnvCredentials } from "@/lib/auth";
 
 export default async function SettingsPage() {
   const { name: dashboardName } = await getDashboardSettings();
+  const appUsername = await getAuthUser();
+  const showAuthSettings = authEnabled();
+  const envManagedAuth = usesEnvCredentials();
   const [board, services, timezones, currentTzResult, packageResult] = await Promise.all([
     ubus("system", "board").catch(() => null),
     ubus("rc", "list", {}).catch(() => null),
@@ -79,21 +84,42 @@ export default async function SettingsPage() {
             <CardTitle>System Actions</CardTitle>
           </CardHeader>
           <div className="space-y-3">
-            <RebootButton />
-            <p className="text-xs text-[var(--foreground-muted)] pt-1">
-              Edit <code className="bg-white/5 px-1 rounded">.env</code> on the server to change connection settings.
-            </p>
+            <RebootButton requireDashboardAuth={showAuthSettings} />
           </div>
         </Card>
       </div>
 
-      {/* Change Password */}
+      {showAuthSettings && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Dashboard Login</CardTitle>
+            <KeyRound className="w-4 h-4 text-[var(--foreground-muted)]" />
+          </CardHeader>
+          <p className="text-xs text-[var(--foreground-muted)] mb-3">
+            Credentials for this dashboard only. Default username is <span className="font-mono">admin</span>; both
+            username and password can be changed here. Stored hashed in the dashboard data volume.
+          </p>
+          {envManagedAuth && (
+            <p className="text-xs text-amber-400/90 mb-3">
+              Env <span className="font-mono">DASHBOARD_USER</span> / <span className="font-mono">DASHBOARD_PASS</span>{" "}
+              overrides this when changed; otherwise edits here persist.
+            </p>
+          )}
+          <DashboardCredentialsForm initialUsername={appUsername} />
+        </Card>
+      )}
+
+      {/* Router root password */}
       <Card>
         <CardHeader>
-          <CardTitle>Change Root Password</CardTitle>
+          <CardTitle>Router Root Password</CardTitle>
           <KeyRound className="w-4 h-4 text-[var(--foreground-muted)]" />
         </CardHeader>
-        <PasswordForm />
+        <p className="text-xs text-[var(--foreground-muted)] mb-3">
+          Changes the <span className="font-semibold">router&apos;s</span> root password over ubus
+          (<span className="font-mono">luci.setPassword</span>). This is not the dashboard login.
+        </p>
+        <PasswordForm requireDashboardAuth={showAuthSettings} />
       </Card>
 
       {/* Services */}

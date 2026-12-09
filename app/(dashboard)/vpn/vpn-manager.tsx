@@ -9,6 +9,7 @@ import {
   Pencil, ChevronDown, ToggleLeft, ToggleRight,
 } from "lucide-react";
 import type { PolicyView, DeviceView } from "./routing-panel";
+import { usePasswordPrompt } from "@/components/dashboard/password-prompt";
 
 export type PeerView = {
   public_key: string;
@@ -99,7 +100,7 @@ function shortKey(key?: string) {
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api/vpn/${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(init?.headers as Record<string, string> | undefined) },
   });
   const text = await res.text();
   let data: unknown = null;
@@ -141,6 +142,7 @@ export function VpnManager({
   initialDevices,
   providers = [],
   error: initialError,
+  requireDashboardAuth = false,
 }: {
   initialProfiles: ProfileView[];
   initialConnections: ConnectionView[];
@@ -148,8 +150,10 @@ export function VpnManager({
   initialDevices: DeviceView[];
   providers?: { id: string; label: string; protocol?: string; tunnel_ready?: boolean }[];
   error?: string;
+  requireDashboardAuth?: boolean;
 }) {
   const router = useRouter();
+  const askPassword = usePasswordPrompt();
   const readyProviders = providers.filter((p) => p.tunnel_ready !== false && (!p.protocol || p.protocol === "wireguard"));
 
   const [profiles, setProfiles] = useState(initialProfiles);
@@ -333,7 +337,9 @@ export function VpnManager({
             target: mac.toUpperCase(),
             route_mode: "profile",
             profile_id: profileId,
-            fallback: "block",
+            // Fail-open: when the tunnel is down, the device falls back to
+            // normal WAN routing instead of being blackholed.
+            fallback: "allow",
           }),
         });
       }
@@ -359,10 +365,23 @@ export function VpnManager({
     router.refresh();
   });
 
-  const removeTunnel = (id: string, name: string, iface: string) => {
+  const removeTunnel = async (id: string, name: string, iface: string) => {
     if (!confirm(`Delete tunnel "${name}"?\n\nThis will also remove the WireGuard interface "${iface}" from the router, along with its routes, ip rules, and firewall zone.\n\nThis cannot be undone.`)) return;
+    let dashboardPassword: string | undefined;
+    if (requireDashboardAuth) {
+      const pw = await askPassword({
+        title: `Delete tunnel "${name}"`,
+        description: "Removes the tunnel, interface, routes, ip rules and firewall zone.",
+        confirmLabel: "Delete",
+      });
+      if (!pw) return;
+      dashboardPassword = pw;
+    }
     return withBusy(id, async () => {
-      await api(`profiles/${id}`, { method: "DELETE" });
+      await api(`profiles/${id}`, {
+        method: "DELETE",
+        headers: dashboardPassword ? { "x-dashboard-password": dashboardPassword } : undefined,
+      });
       if (rollback?.profileId === id) setRollback(null);
       await loadAll();
       router.refresh();
@@ -370,9 +389,15 @@ export function VpnManager({
   };
 
 
-  const toggleProfile = (id: string, enabled: boolean) => withBusy(id, async () => {
-    await api(`profiles/${id}/enabled`, { method: "PATCH", body: JSON.stringify({ enabled }) });
+  const toggleTunnel = (id: string, currentlyUp: boolean) => withBusy(id, async () => {
+    if (currentlyUp) {
+      await api(`profiles/${id}/disconnect`, { method: "POST" });
+      if (rollback?.profileId === id) setRollback(null);
+    } else {
+      await api(`profiles/${id}/connect`, { method: "POST" });
+    }
     await loadAll();
+    router.refresh();
   });
 
   function openEdit(p: ProfileView) {
@@ -495,7 +520,7 @@ export function VpnManager({
       }
       await api("policies", {
         method: "POST",
-        body: JSON.stringify({ scope: "device", target: mac.toUpperCase(), route_mode: "profile", profile_id: profileId, fallback: "block" }),
+        body: JSON.stringify({ scope: "device", target: mac.toUpperCase(), route_mode: "profile", profile_id: profileId, fallback: "allow" }),
       });
       await loadAll();
       router.refresh();
@@ -574,8 +599,8 @@ export function VpnManager({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[var(--border)]">
-              {["Tunnel", "Status", "Handshake", "Devices", ""].map((h) => (
-                <th key={h} className="text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3">{h}</th>
+              {["Tunnel", "Status", "Handshake", "Devices", "Actions"].map((h) => (
+                <th key={h} className={`text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3${h === "Handshake" || h === "Devices" ? " hidden sm:table-cell" : ""}`}>{h}</th>
               ))}
             </tr>
           </thead>
@@ -598,8 +623,8 @@ export function VpnManager({
               return (
                 <tr key={p.id} className="hover:bg-white/[0.02] transition-colors align-top">
                   {/* Tunnel */}
-                  <td className="px-4 py-3">
-                    <div className="font-medium">{p.name}</div>
+                  <td className="px-4 py-3 max-w-[140px] sm:max-w-none">
+                    <div className="font-medium truncate sm:overflow-visible">{p.name}</div>
                     <div className="text-[11px] text-[var(--foreground-muted)] font-mono mt-0.5">
                       {p.interface} · {p.addresses[0]}
                       {p.mtu ? ` · MTU ${p.mtu}` : ""}
@@ -620,11 +645,11 @@ export function VpnManager({
                     </div>
                   </td>
                   {/* Handshake */}
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 hidden sm:table-cell">
                     <Badge variant={up ? hs.variant : "muted"}>{up ? hs.label : "—"}</Badge>
                   </td>
                   {/* Devices */}
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 hidden sm:table-cell">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       {assignedPolicies.map((pol) => {
                         const d = devices.find((x) => x.mac.toLowerCase() === pol.Target.toLowerCase());
@@ -666,25 +691,27 @@ export function VpnManager({
                   </td>
                   {/* Actions */}
                   <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1">
                       {up && assignedPolicies.length === 0 && (
                         <button onClick={() => void disconnectTunnel(p.id)} disabled={busy === p.id} className="flex items-center gap-1 text-xs text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40" title="No devices — disconnect to free resources">
                           <Square className="w-3 h-3" />
                         </button>
                       )}
                       <button
-                        onClick={() => void toggleProfile(p.id, !up)}
-                        disabled={!!busy}
+                        onClick={() => void toggleTunnel(p.id, up)}
+                        disabled={busy === p.id}
                         title={up ? "Disconnect tunnel" : "Connect tunnel"}
                         className={[
-                          "flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-medium border transition-all disabled:opacity-40",
+                          "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all disabled:opacity-40",
                           up
-                            ? "bg-indigo-500/15 border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/25"
-                            : "bg-white/5 border-[var(--border)] text-[var(--foreground-muted)] hover:border-indigo-500/40 hover:text-indigo-400",
+                            ? "bg-indigo-500/20 border-indigo-500/50 text-indigo-300 hover:bg-red-500/15 hover:border-red-500/40 hover:text-red-400"
+                            : "bg-white/5 border-[var(--border)] text-[var(--foreground-muted)] hover:border-green-500/40 hover:text-green-400",
                         ].join(" ")}
                       >
-                        {up ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
-                        <span>{up ? "On" : "Off"}</span>
+                        {busy === p.id
+                          ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          : up ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
+                        <span>{busy === p.id ? (up ? "Disconnecting…" : "Connecting…") : up ? "Connected" : "Connect"}</span>
                       </button>
                       <button onClick={() => openEdit(p)} disabled={!!busy} className="text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40" title="Edit tunnel">
                         <Pencil className="w-3.5 h-3.5" />

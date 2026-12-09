@@ -1,14 +1,20 @@
 import { log } from "./logger";
+import { getRouterPassword } from "./router-credentials";
 
 const ROUTER_URL = process.env.ROUTER_URL || "http://192.168.2.1";
 const ROUTER_USER = process.env.ROUTER_USER || "root";
-const ROUTER_PASS = process.env.ROUTER_PASS || "";
 const ADGUARD_URL = process.env.ADGUARD_URL || "http://192.168.2.1:8080";
 const ADGUARD_USER = process.env.ADGUARD_USER || "";
 const ADGUARD_PASS = process.env.ADGUARD_PASS || "";
 
 let ubusToken: string | null = null;
 let tokenExpiry = 0;
+
+/** Clear cached ubus session after credentials change. */
+export function invalidateRouterAuth(): void {
+  ubusToken = null;
+  tokenExpiry = 0;
+}
 
 // Short-lived AdGuard cache for expensive endpoints (see adguard()).
 const AG_CACHE_TTL = 45_000;
@@ -19,6 +25,7 @@ const agInflight = new Map<string, Promise<unknown>>();
 async function getUbusToken(): Promise<string> {
   if (ubusToken && Date.now() < tokenExpiry) return ubusToken;
 
+  const password = await getRouterPassword();
   const res = await fetch(`${ROUTER_URL}/ubus`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -30,7 +37,7 @@ async function getUbusToken(): Promise<string> {
         "00000000000000000000000000000000",
         "session",
         "login",
-        { username: ROUTER_USER, password: ROUTER_PASS },
+        { username: ROUTER_USER, password },
       ],
     }),
   });

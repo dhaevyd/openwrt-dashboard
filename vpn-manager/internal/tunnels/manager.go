@@ -417,7 +417,11 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 		if ifc, ok := driver.(interface {
 			RemoveConfig(context.Context, string) error
 		}); ok {
-			_ = ifc.RemoveConfig(ctx, InterfaceName(id))
+			fallbackName := id
+			if rec, rerr := m.store.GetProfile(ctx, id); rerr == nil {
+				fallbackName = rec.Name
+			}
+			_ = ifc.RemoveConfig(ctx, InterfaceName(fallbackName))
 		}
 	}
 	if err := m.store.DeleteProfile(ctx, id); err != nil {
@@ -537,7 +541,7 @@ func (m *Manager) Status(ctx context.Context, id string) (ConnectionView, error)
 		return ConnectionView{}, err
 	}
 
-	out := ConnectionView{ProfileID: id, Interface: InterfaceName(id), State: "down"}
+	out := ConnectionView{ProfileID: id, Interface: InterfaceName(rec.Name), State: "down"}
 	conn, found, err := m.store.ConnectionByProfile(ctx, id)
 	if err != nil {
 		return out, err
@@ -610,7 +614,7 @@ func (m *Manager) view(rec storage.ProfileRecord) (ProfileView, wireguard.Config
 		Provider:   rec.Provider,
 		Protocol:   rec.Protocol,
 		Enabled:    rec.Enabled,
-		Interface:  InterfaceName(rec.ID),
+		Interface:  InterfaceName(rec.Name),
 		Addresses:  safe.Addresses,
 		DNS:        safe.DNS,
 		ListenPort: safe.ListenPort,
@@ -663,7 +667,7 @@ func (m *Manager) CleanupOrphans(ctx context.Context) ([]string, error) {
 	// Every configured profile keeps its interface; anything else is stale.
 	keep := map[string]bool{}
 	for _, p := range profiles {
-		keep[InterfaceName(p.ID)] = true
+		keep[InterfaceName(p.Name)] = true
 	}
 
 	driver := m.drivers["wireguard"]
