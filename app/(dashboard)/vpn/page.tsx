@@ -2,6 +2,7 @@ import { VpnManager, type ConnectionView, type ProfileView } from "./vpn-manager
 import { type DeviceView, type PolicyView, type RoutingStatus } from "./routing-panel";
 import { ProvidersPanel, type ProviderAccount, type ProviderAdapter } from "./providers-panel";
 import { VpnRefresh } from "./vpn-refresh";
+import { VpnAgentControls } from "./vpn-agent-controls";
 
 const BASE = process.env.VPN_API_URL || "http://192.168.2.1:8787";
 const TOKEN = process.env.VPN_API_TOKEN || "";
@@ -89,6 +90,7 @@ export default async function VpnPage() {
               {proto.name}
             </span>
           ))}
+          <VpnAgentControls />
           <VpnRefresh />
         </div>
       </div>
