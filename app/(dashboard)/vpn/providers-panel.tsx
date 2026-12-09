@@ -248,7 +248,60 @@ export function ProvidersPanel({
         <div className="rounded-lg border border-red-500/40 bg-red-500/5 px-4 py-3 text-sm text-red-400">{error}</div>
       )}
 
-      <Card className="p-0 overflow-x-auto">
+      {/* Phone: one stacked card per provider so the name never gets squeezed */}
+      <div className="sm:hidden space-y-3">
+        {accounts.length === 0 && (
+          <Card className="px-4 py-6 text-center text-sm text-[var(--foreground-muted)]">
+            No providers yet — add one to start onboarding.
+          </Card>
+        )}
+        {accounts.map((a) => (
+          <Card key={a.id} className="p-4 space-y-3">
+            <div className="min-w-0">
+              <div className="font-medium break-words">{a.label}</div>
+              {a.notes && <div className="text-[11px] text-[var(--foreground-muted)] break-words">{a.notes}</div>}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="accent">{titleCase(a.kind)}</Badge>
+              {a.tunnel_ready ? (
+                <Badge variant="success">
+                  <Check className="w-3 h-3 mr-0.5" /> ready
+                </Badge>
+              ) : (
+                <Badge variant="warning">
+                  <AlertTriangle className="w-3 h-3 mr-0.5" /> adapter pending
+                </Badge>
+              )}
+              <Badge variant={a.has_credentials ? "success" : "muted"}>
+                {a.has_credentials ? "credentials stored" : "no credentials"}
+              </Badge>
+            </div>
+            <div className="flex items-center justify-between gap-3 pt-3 border-t border-[var(--border)]">
+              <span className="font-mono text-xs text-[var(--foreground-muted)]">{a.protocol || "—"}</span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => openEdit(a)}
+                  disabled={busy}
+                  aria-label="Edit provider"
+                  className="flex items-center gap-1.5 min-h-11 px-3 rounded border border-[var(--border)] text-xs text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40"
+                >
+                  <Pencil className="w-4 h-4" /> Edit
+                </button>
+                <button
+                  onClick={() => void removeProvider(a.id, a.label)}
+                  disabled={busy}
+                  aria-label="Remove provider"
+                  className="flex items-center gap-1.5 min-h-11 px-3 rounded border border-[var(--border)] text-xs text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40"
+                >
+                  <Trash2 className="w-4 h-4" /> Remove
+                </button>
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      <Card className="hidden sm:block p-0 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[var(--border)]">
