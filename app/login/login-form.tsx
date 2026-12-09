@@ -5,7 +5,7 @@ import { Router, LogIn, AlertCircle } from "lucide-react";
 
 export function LoginForm({ next }: { next: string }) {
   const router = useRouter();
-  const [username, setUsername] = useState("admin");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -52,6 +52,11 @@ export function LoginForm({ next }: { next: string }) {
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          autoFocus
+          placeholder="username"
           className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-sm focus:outline-none focus:border-indigo-500/60"
         />
       </div>
@@ -77,7 +82,7 @@ export function LoginForm({ next }: { next: string }) {
 
       <button
         type="submit"
-        disabled={busy || !password}
+        disabled={busy || !username.trim() || !password}
         className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-600 disabled:opacity-50 text-white text-sm font-medium transition-colors"
       >
         <LogIn className="w-4 h-4" />
