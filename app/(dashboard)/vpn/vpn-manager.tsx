@@ -553,8 +553,8 @@ export function VpnManager({
 
       {/* Rollback countdown banner */}
       {rollback && (
-        <div className="rounded-xl border border-amber-500/50 bg-amber-500/8 px-5 py-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <div className="rounded-xl border border-amber-500/50 bg-amber-500/8 px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
             <Timer className="w-5 h-5 text-amber-400 shrink-0" />
             <div>
               <p className="text-sm font-medium text-amber-300">
@@ -565,17 +565,17 @@ export function VpnManager({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 sm:shrink-0">
             <button
               onClick={() => void disconnectTunnel(rollback.profileId)}
               disabled={busy === rollback.profileId}
-              className="text-xs px-3 py-1.5 rounded border border-[var(--border)] text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors disabled:opacity-50"
+              className="flex-1 sm:flex-none max-sm:min-h-11 text-xs px-3 py-1.5 rounded border border-[var(--border)] text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors disabled:opacity-50"
             >
               Disconnect now
             </button>
             <button
               onClick={() => setRollback(null)}
-              className="text-xs bg-amber-500 hover:bg-amber-600 text-black font-semibold px-4 py-1.5 rounded transition-colors"
+              className="flex-1 sm:flex-none max-sm:min-h-11 text-xs bg-amber-500 hover:bg-amber-600 text-black font-semibold px-4 py-1.5 rounded transition-colors"
             >
               Keep connected ✓
             </button>
@@ -595,138 +595,198 @@ export function VpnManager({
         </button>
       </div>
 
-      <Card className="p-0 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-[var(--border)]">
-              {["Tunnel", "Status", "Handshake", "Devices", "Actions"].map((h) => (
-                <th key={h} className={`text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3${h === "Handshake" || h === "Devices" ? " hidden sm:table-cell" : ""}`}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--border)]">
-            {profiles.length === 0 && (
-              <tr>
-                <td colSpan={5} className="px-4 py-10 text-center text-sm text-[var(--foreground-muted)]">
-                  No tunnels yet — import a WireGuard <span className="font-mono text-xs">.conf</span> to get started.
-                </td>
-              </tr>
-            )}
-            {profiles.map((p) => {
-              const conn = connections[p.id];
-              const up = conn?.up ?? conn?.state === "connected";
-              const hs = fmtHandshake(bestHandshake(conn));
-              const assignedPolicies = policies.filter((pol) => pol.Scope === "device" && pol.RouteMode === "profile" && pol.ProfileID === p.id);
-              const assignedMacs = new Set(assignedPolicies.map((pol) => pol.Target.toLowerCase()));
-              const availableDevices = devices.filter((d) => !assignedMacs.has(d.mac.toLowerCase()));
+      {(() => {
+        const rows = profiles.map((p) => {
+          const conn = connections[p.id];
+          const up = conn?.up ?? conn?.state === "connected";
+          const hs = fmtHandshake(bestHandshake(conn));
+          const assignedPolicies = policies.filter((pol) => pol.Scope === "device" && pol.RouteMode === "profile" && pol.ProfileID === p.id);
+          const assignedMacs = new Set(assignedPolicies.map((pol) => pol.Target.toLowerCase()));
+          const availableDevices = devices.filter((d) => !assignedMacs.has(d.mac.toLowerCase()));
 
-              return (
-                <tr key={p.id} className="hover:bg-white/[0.02] transition-colors align-top">
-                  {/* Tunnel */}
-                  <td className="px-4 py-3 max-w-[140px] sm:max-w-none">
-                    <div className="font-medium truncate sm:overflow-visible">{p.name}</div>
-                    <div className="text-[11px] text-[var(--foreground-muted)] font-mono mt-0.5">
+          const statusBadges = (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <Badge variant={up ? "success" : conn?.state === "error" ? "danger" : "muted"}>
+                {up ? "up" : conn?.state === "error" ? "error" : "down"}
+              </Badge>
+              <Badge variant="accent">{p.protocol}</Badge>
+              {up && conn?.uptime_seconds ? (
+                <Badge variant="muted"><Clock className="w-3 h-3 mr-1" />{Math.floor(conn.uptime_seconds / 60)}m</Badge>
+              ) : null}
+              {rollback?.profileId === p.id && <Badge variant="warning"><Timer className="w-3 h-3 mr-1" />{rollbackSecs}s</Badge>}
+            </div>
+          );
+
+          const devicesNode = (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {assignedPolicies.map((pol) => {
+                const d = devices.find((x) => x.mac.toLowerCase() === pol.Target.toLowerCase());
+                const isBusy = busy === `policy-${pol.ID}`;
+                return (
+                  <span key={pol.ID} className="flex items-center gap-1 text-xs bg-indigo-500/15 text-indigo-300 rounded-full px-2.5 py-0.5 max-sm:py-1.5">
+                    {d?.hostname ?? pol.Target}
+                    <button
+                      onClick={() => void removeDeviceFromTunnel(pol.ID, p.id)}
+                      disabled={isBusy}
+                      aria-label={`Remove ${d?.hostname ?? pol.Target} from tunnel`}
+                      className="hover:text-red-400 transition-colors disabled:opacity-40 ml-0.5 max-sm:p-1"
+                    >
+                      {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <X className="w-3 h-3" />}
+                    </button>
+                  </span>
+                );
+              })}
+              {availableDevices.length > 0 && (
+                <div className="relative">
+                  <select
+                    value=""
+                    onChange={(e) => { if (e.target.value) void runPreflight(e.target.value, p.id); }}
+                    disabled={!!busy}
+                    className="text-xs appearance-none bg-transparent border border-dashed border-[var(--border)] rounded-full px-2.5 py-0.5 pr-5 max-sm:py-2 max-sm:pr-7 text-[var(--foreground-muted)] hover:border-indigo-500 hover:text-indigo-400 focus:outline-none cursor-pointer transition-colors disabled:opacity-40"
+                  >
+                    <option value="">+ Add device</option>
+                    {[...availableDevices]
+                      .sort((a, b) => (a.online === b.online ? 0 : a.online ? -1 : 1))
+                      .map((d) => (
+                        <option key={d.mac} value={d.mac}>
+                          {d.hostname ?? d.mac}{d.ip ? ` (${d.ip})` : ""}{d.online ? "" : " — offline"}
+                        </option>
+                      ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[var(--foreground-muted)]" />
+                </div>
+              )}
+            </div>
+          );
+
+          const connectBtn = (extra = "") => (
+            <button
+              onClick={() => void toggleTunnel(p.id, up)}
+              disabled={busy === p.id}
+              title={up ? "Disconnect tunnel" : "Connect tunnel"}
+              className={[
+                "flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all disabled:opacity-40",
+                up
+                  ? "bg-indigo-500/20 border-indigo-500/50 text-indigo-300 hover:bg-red-500/15 hover:border-red-500/40 hover:text-red-400"
+                  : "bg-white/5 border-[var(--border)] text-[var(--foreground-muted)] hover:border-green-500/40 hover:text-green-400",
+                extra,
+              ].join(" ")}
+            >
+              {busy === p.id
+                ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                : up ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
+              <span>{busy === p.id ? (up ? "Disconnecting…" : "Connecting…") : up ? "Connected" : "Connect"}</span>
+            </button>
+          );
+
+          const freeBtn = up && assignedPolicies.length === 0;
+
+          return { p, conn, up, hs, devicesNode, statusBadges, connectBtn, freeBtn };
+        });
+
+        return (
+          <>
+            {/* Phone: one stacked card per tunnel */}
+            <div className="sm:hidden space-y-3">
+              {rows.length === 0 && (
+                <Card className="px-4 py-8 text-center text-sm text-[var(--foreground-muted)]">
+                  No tunnels yet — import a WireGuard <span className="font-mono text-xs">.conf</span> to get started.
+                </Card>
+              )}
+              {rows.map(({ p, conn, up, hs, devicesNode, statusBadges, connectBtn, freeBtn }) => (
+                <Card key={p.id} className="p-4 space-y-3">
+                  <div className="min-w-0">
+                    <div className="font-medium break-words">{p.name}</div>
+                    <div className="text-[11px] text-[var(--foreground-muted)] font-mono mt-0.5 break-all">
                       {p.interface} · {p.addresses[0]}
                       {p.mtu ? ` · MTU ${p.mtu}` : ""}
                     </div>
-                    {conn?.last_error && <div className="text-[11px] text-red-400 mt-0.5">{conn.last_error}</div>}
-                  </td>
-                  {/* Status */}
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <Badge variant={up ? "success" : conn?.state === "error" ? "danger" : "muted"}>
-                        {up ? "up" : conn?.state === "error" ? "error" : "down"}
-                      </Badge>
-                      <Badge variant="accent">{p.protocol}</Badge>
-                      {up && conn?.uptime_seconds ? (
-                        <Badge variant="muted"><Clock className="w-3 h-3 mr-1" />{Math.floor(conn.uptime_seconds / 60)}m</Badge>
-                      ) : null}
-                      {rollback?.profileId === p.id && <Badge variant="warning"><Timer className="w-3 h-3 mr-1" />{rollbackSecs}s</Badge>}
-                    </div>
-                  </td>
-                  {/* Handshake */}
-                  <td className="px-4 py-3 hidden sm:table-cell">
-                    <Badge variant={up ? hs.variant : "muted"}>{up ? hs.label : "—"}</Badge>
-                  </td>
-                  {/* Devices */}
-                  <td className="px-4 py-3 hidden sm:table-cell">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {assignedPolicies.map((pol) => {
-                        const d = devices.find((x) => x.mac.toLowerCase() === pol.Target.toLowerCase());
-                        const isBusy = busy === `policy-${pol.ID}`;
-                        return (
-                          <span key={pol.ID} className="flex items-center gap-1 text-xs bg-indigo-500/15 text-indigo-300 rounded-full px-2.5 py-0.5">
-                            {d?.hostname ?? pol.Target}
-                            <button
-                              onClick={() => void removeDeviceFromTunnel(pol.ID, p.id)}
-                              disabled={isBusy}
-                              className="hover:text-red-400 transition-colors disabled:opacity-40 ml-0.5"
-                            >
-                              {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <X className="w-3 h-3" />}
-                            </button>
-                          </span>
-                        );
-                      })}
-                      {availableDevices.length > 0 && (
-                        <div className="relative">
-                          <select
-                            value=""
-                            onChange={(e) => { if (e.target.value) void runPreflight(e.target.value, p.id); }}
-                            disabled={!!busy}
-                            className="text-xs appearance-none bg-transparent border border-dashed border-[var(--border)] rounded-full px-2.5 py-0.5 pr-5 text-[var(--foreground-muted)] hover:border-indigo-500 hover:text-indigo-400 focus:outline-none cursor-pointer transition-colors disabled:opacity-40"
-                          >
-                            <option value="">+ Add device</option>
-                            {availableDevices
-                              .sort((a, b) => (a.online === b.online ? 0 : a.online ? -1 : 1))
-                              .map((d) => (
-                                <option key={d.mac} value={d.mac}>
-                                  {d.hostname ?? d.mac}{d.ip ? ` (${d.ip})` : ""}{d.online ? "" : " — offline"}
-                                </option>
-                              ))}
-                          </select>
-                          <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[var(--foreground-muted)]" />
+                    {conn?.last_error && <div className="text-[11px] text-red-400 mt-0.5 break-words">{conn.last_error}</div>}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    {statusBadges}
+                    <Badge variant={up ? hs.variant : "muted"}>
+                      {up ? `handshake ${hs.label}` : "no handshake"}
+                    </Badge>
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] uppercase tracking-wider text-[var(--foreground-muted)]">Devices</div>
+                    {devicesNode}
+                  </div>
+                  <div className="flex items-center gap-2 pt-3 border-t border-[var(--border)]">
+                    {connectBtn("flex-1 min-h-11")}
+                    {freeBtn && (
+                      <button onClick={() => void disconnectTunnel(p.id)} disabled={busy === p.id} aria-label="Disconnect to free resources" title="No devices — disconnect to free resources" className="flex items-center justify-center min-h-11 min-w-11 rounded border border-[var(--border)] text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40">
+                        <Square className="w-4 h-4" />
+                      </button>
+                    )}
+                    <button onClick={() => openEdit(p)} disabled={!!busy} aria-label="Edit tunnel" className="flex items-center justify-center min-h-11 min-w-11 rounded border border-[var(--border)] text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40">
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button onClick={() => void removeTunnel(p.id, p.name, p.interface)} disabled={!!busy} aria-label="Delete tunnel" className="flex items-center justify-center min-h-11 min-w-11 rounded border border-[var(--border)] text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </Card>
+              ))}
+            </div>
+
+            <Card className="hidden sm:block p-0 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--border)]">
+                    {["Tunnel", "Status", "Handshake", "Devices", "Actions"].map((h) => (
+                      <th key={h} className="text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {rows.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-10 text-center text-sm text-[var(--foreground-muted)]">
+                        No tunnels yet — import a WireGuard <span className="font-mono text-xs">.conf</span> to get started.
+                      </td>
+                    </tr>
+                  )}
+                  {rows.map(({ p, conn, up, hs, devicesNode, statusBadges, connectBtn, freeBtn }) => (
+                    <tr key={p.id} className="hover:bg-white/[0.02] transition-colors align-top">
+                      <td className="px-4 py-3">
+                        <div className="font-medium">{p.name}</div>
+                        <div className="text-[11px] text-[var(--foreground-muted)] font-mono mt-0.5">
+                          {p.interface} · {p.addresses[0]}
+                          {p.mtu ? ` · MTU ${p.mtu}` : ""}
                         </div>
-                      )}
-                    </div>
-                  </td>
-                  {/* Actions */}
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-1">
-                      {up && assignedPolicies.length === 0 && (
-                        <button onClick={() => void disconnectTunnel(p.id)} disabled={busy === p.id} className="flex items-center gap-1 text-xs text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40" title="No devices — disconnect to free resources">
-                          <Square className="w-3 h-3" />
-                        </button>
-                      )}
-                      <button
-                        onClick={() => void toggleTunnel(p.id, up)}
-                        disabled={busy === p.id}
-                        title={up ? "Disconnect tunnel" : "Connect tunnel"}
-                        className={[
-                          "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all disabled:opacity-40",
-                          up
-                            ? "bg-indigo-500/20 border-indigo-500/50 text-indigo-300 hover:bg-red-500/15 hover:border-red-500/40 hover:text-red-400"
-                            : "bg-white/5 border-[var(--border)] text-[var(--foreground-muted)] hover:border-green-500/40 hover:text-green-400",
-                        ].join(" ")}
-                      >
-                        {busy === p.id
-                          ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          : up ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
-                        <span>{busy === p.id ? (up ? "Disconnecting…" : "Connecting…") : up ? "Connected" : "Connect"}</span>
-                      </button>
-                      <button onClick={() => openEdit(p)} disabled={!!busy} className="text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40" title="Edit tunnel">
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button onClick={() => void removeTunnel(p.id, p.name, p.interface)} disabled={!!busy} className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40" title="Delete tunnel">
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </Card>
+                        {conn?.last_error && <div className="text-[11px] text-red-400 mt-0.5">{conn.last_error}</div>}
+                      </td>
+                      <td className="px-4 py-3">{statusBadges}</td>
+                      <td className="px-4 py-3">
+                        <Badge variant={up ? hs.variant : "muted"}>{up ? hs.label : "—"}</Badge>
+                      </td>
+                      <td className="px-4 py-3">{devicesNode}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-1">
+                          {freeBtn && (
+                            <button onClick={() => void disconnectTunnel(p.id)} disabled={busy === p.id} className="flex items-center gap-1 text-xs text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40" title="No devices — disconnect to free resources">
+                              <Square className="w-3 h-3" />
+                            </button>
+                          )}
+                          {connectBtn()}
+                          <button onClick={() => openEdit(p)} disabled={!!busy} className="text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40" title="Edit tunnel">
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button onClick={() => void removeTunnel(p.id, p.name, p.interface)} disabled={!!busy} className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40" title="Delete tunnel">
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          </>
+        );
+      })()}
 
       {/* Pre-flight modal */}
       {preflightPending && (

@@ -204,7 +204,7 @@ export function VpnAgentControls({ requireDashboardAuth = false }: { requireDash
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto [&>button]:max-sm:min-h-11">
             <button
               onClick={() => void check()}
               className="w-9 h-9 rounded-lg border border-[var(--border)] flex items-center justify-center text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors"

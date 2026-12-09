@@ -194,7 +194,165 @@ export function RoutingPanel({
         </div>
       )}
 
-      <Card className="p-0 overflow-x-auto">
+      {/* Phone: one stacked card per policy, and a stacked add form */}
+      <div className="sm:hidden space-y-3">
+        {policies.length === 0 && !showAdd && (
+          <Card className="px-4 py-6 text-center text-sm text-[var(--foreground-muted)]">
+            No routing policies — all clients use the default WAN path.
+          </Card>
+        )}
+        {policies.map((p) => (
+          <Card key={p.ID} className="p-4 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Badge variant="accent">{p.Scope}</Badge>
+                  <Badge variant={p.Fallback === "block" ? "danger" : "muted"}>on failure: {p.Fallback}</Badge>
+                </div>
+                <div className="font-mono text-xs mt-2 break-all">
+                  {p.Scope === "device" ? deviceLabel(p.Target) : p.Scope === "default" ? "all clients" : p.Target}
+                </div>
+                <div className="text-xs mt-1">
+                  <span className="text-[var(--foreground-muted)]">routes via </span>
+                  {p.RouteMode === "profile" ? (
+                    <span className="text-indigo-300">{profileName(p.ProfileID)}</span>
+                  ) : (
+                    <span className="text-[var(--foreground-muted)]">WAN (direct)</span>
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 pt-3 border-t border-[var(--border)]">
+              <button
+                onClick={() => void togglePolicy(p.ID, !p.Enabled)}
+                disabled={busy}
+                className={[
+                  "flex-1 flex items-center justify-center gap-1.5 min-h-11 rounded-full text-xs font-medium border transition-all disabled:opacity-40",
+                  p.Enabled
+                    ? "bg-indigo-500/15 border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/25"
+                    : "bg-white/5 border-[var(--border)] text-[var(--foreground-muted)] hover:border-indigo-500/40 hover:text-indigo-400",
+                ].join(" ")}
+              >
+                {p.Enabled ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
+                <span>{p.Enabled ? "On" : "Off"}</span>
+              </button>
+              <button
+                onClick={() => void removePolicy(p.ID)}
+                disabled={busy}
+                aria-label="Delete policy"
+                className="flex items-center justify-center min-h-11 min-w-11 rounded border border-[var(--border)] text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          </Card>
+        ))}
+
+        {showAdd && (
+          <Card className="p-4 space-y-3 border-indigo-500/40 bg-indigo-500/5">
+            <div>
+              <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Scope</label>
+              <select
+                value={form.scope}
+                onChange={(e) => setForm((f) => ({ ...f, scope: e.target.value, target: "" }))}
+                className={`${selectCls} min-h-11`}
+              >
+                <option value="device">device</option>
+                <option value="default">default</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Target</label>
+              {form.scope === "device" ? (
+                <select
+                  value={form.target}
+                  onChange={(e) => setForm((f) => ({ ...f, target: e.target.value }))}
+                  className={`${selectCls} min-h-11`}
+                >
+                  <option value="">Select device…</option>
+                  {devices
+                    .slice()
+                    .sort((a, b) => (a.online === b.online ? 0 : a.online ? -1 : 1))
+                    .map((d) => (
+                      <option key={d.mac} value={d.mac.toUpperCase()}>
+                        {[d.hostname ?? "unknown", d.ip, d.mac].filter(Boolean).join(" · ")}
+                        {d.online ? "" : " (offline)"}
+                      </option>
+                    ))}
+                </select>
+              ) : (
+                <p className="text-xs text-[var(--foreground-muted)] mt-1">all clients</p>
+              )}
+            </div>
+            <div>
+              <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Route</label>
+              <select
+                value={form.routeMode}
+                onChange={(e) => setForm((f) => ({ ...f, routeMode: e.target.value }))}
+                className={`${selectCls} min-h-11`}
+              >
+                <option value="profile">tunnel</option>
+                <option value="wan">WAN</option>
+              </select>
+              {form.routeMode === "profile" && (
+                <select
+                  value={form.profileId}
+                  onChange={(e) => setForm((f) => ({ ...f, profileId: e.target.value }))}
+                  className={`${selectCls} min-h-11 mt-2`}
+                >
+                  {profiles.length === 0 && <option value="">no tunnels</option>}
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            <div>
+              <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">On failure</label>
+              <select
+                value={form.fallback}
+                onChange={(e) => setForm((f) => ({ ...f, fallback: e.target.value }))}
+                className={`${selectCls} min-h-11`}
+              >
+                <option value="block">block</option>
+                <option value="allow">allow</option>
+              </select>
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                onClick={() => void addPolicy()}
+                disabled={busy || (form.scope === "device" && !form.target) || (form.routeMode === "profile" && !form.profileId)}
+                className="flex-1 min-h-11 text-sm bg-indigo-500 hover:bg-indigo-600 text-white rounded disabled:opacity-50 transition-colors"
+              >
+                {busy ? "Adding…" : "Add policy"}
+              </button>
+              <button
+                onClick={() => setShowAdd(false)}
+                className="min-h-11 px-4 text-sm rounded border border-[var(--border)] text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </Card>
+        )}
+
+        {!showAdd && (
+          <button
+            onClick={() => {
+              setShowAdd(true);
+              setError("");
+              void load();
+            }}
+            className="w-full flex items-center justify-center gap-1.5 min-h-11 rounded-lg border border-dashed border-[var(--border)] text-xs text-indigo-400 hover:text-indigo-300 transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add policy
+          </button>
+        )}
+      </div>
+
+      <Card className="hidden sm:block p-0 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[var(--border)]">
