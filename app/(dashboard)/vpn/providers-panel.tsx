@@ -226,22 +226,22 @@ export function ProvidersPanel({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold flex items-center gap-2">
             <span className="text-xs font-mono text-[var(--foreground-muted)]">STEP 1</span>
             <Cloud className="w-4 h-4 text-indigo-400" /> Providers
           </h2>
-          <p className="text-sm text-[var(--foreground-muted)] mt-0.5">
-            Where your configs come from. Adapters own provider-specific tasks; tunnels and secrets stay with the daemon.
-          </p>
+          <button
+            onClick={() => void openDialog()}
+            className="flex items-center gap-1.5 text-xs bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1.5 max-sm:min-h-11 rounded transition-colors shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add provider
+          </button>
         </div>
-        <button
-          onClick={() => void openDialog()}
-          className="flex items-center gap-1.5 text-xs bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1.5 rounded transition-colors shrink-0"
-        >
-          <Plus className="w-3.5 h-3.5" /> Add provider
-        </button>
+        <p className="text-sm text-[var(--foreground-muted)] max-w-2xl">
+          Where your configs come from. Adapters own provider-specific tasks; tunnels and secrets stay with the daemon.
+        </p>
       </div>
 
       {error && (
