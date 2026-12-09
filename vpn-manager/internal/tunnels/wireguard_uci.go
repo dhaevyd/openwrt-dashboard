@@ -129,6 +129,9 @@ func (d *WGDriver) Prepare(ctx context.Context, p Profile) (string, error) {
 		// entirely by the vpn-manager policy routing engine.
 	}
 
+	if err := ensureFirewallZone(ctx, iface); err != nil {
+		return "", fmt.Errorf("firewall zone: %w", err)
+	}
 	if _, err := commandRunner(ctx, "uci", "commit", "network"); err != nil {
 		return "", err
 	}
@@ -198,6 +201,7 @@ func (d *WGDriver) Disconnect(ctx context.Context, iface string) error {
 // RemoveConfig tears the interface configuration out of UCI (profile delete).
 func (d *WGDriver) RemoveConfig(ctx context.Context, iface string) error {
 	_, _ = commandRunner(ctx, "ifdown", iface)
+	removeFirewallZone(ctx, iface)
 
 	if err := d.removeSections(ctx, iface); err != nil {
 		return err
@@ -270,6 +274,65 @@ func parseWGDump(out string) []PeerStats {
 		})
 	}
 	return stats
+}
+
+
+// ensureFirewallZone creates a firewall zone for the VPN interface with
+// masquerade enabled so policy-routed clients get proper NAT.
+func ensureFirewallZone(ctx context.Context, iface string) error {
+	// Find an existing zone for this interface or create one.
+	out, _ := commandRunner(ctx, "uci", "show", "firewall")
+	zoneName := "vpnman_" + iface
+	if strings.Contains(out, ".network='"+iface+"'") || strings.Contains(out, ".network="+iface) {
+		return nil // already exists
+	}
+	section, err := commandRunner(ctx, "uci", "add", "firewall", "zone")
+	if err != nil {
+		return fmt.Errorf("uci add firewall zone: %w", err)
+	}
+	section = strings.TrimSpace(section)
+	if section == "" {
+		section = "@zone[-1]"
+	}
+	cmds := [][]string{
+		{"uci", "set", "firewall." + section + ".name=" + zoneName},
+		{"uci", "set", "firewall." + section + ".network=" + iface},
+		{"uci", "set", "firewall." + section + ".input=REJECT"},
+		{"uci", "set", "firewall." + section + ".output=ACCEPT"},
+		{"uci", "set", "firewall." + section + ".forward=REJECT"},
+		{"uci", "set", "firewall." + section + ".masq=1"},
+		{"uci", "set", "firewall." + section + ".mtu_fix=1"},
+	}
+	for _, cmd := range cmds {
+		if _, err := commandRunner(ctx, cmd[0], cmd[1:]...); err != nil {
+			return fmt.Errorf("uci set firewall zone field: %w", err)
+		}
+	}
+	if _, err := commandRunner(ctx, "uci", "commit", "firewall"); err != nil {
+		return fmt.Errorf("uci commit firewall: %w", err)
+	}
+	_, _ = commandRunner(ctx, "service", "firewall", "reload")
+	return nil
+}
+
+// removeFirewallZone removes the vpn-manager firewall zone for an interface.
+func removeFirewallZone(ctx context.Context, iface string) {
+	out, err := commandRunner(ctx, "uci", "show", "firewall")
+	if err != nil {
+		return
+	}
+	zoneName := "vpnman_" + iface
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, ".name="+zoneName) || strings.Contains(line, ".name='"+zoneName+"'") {
+			parts := strings.SplitN(strings.TrimSpace(line), ".", 2)
+			if len(parts) == 2 {
+				section := strings.SplitN(parts[1], ".", 2)[0]
+				_, _ = commandRunner(ctx, "uci", "delete", "firewall."+section)
+			}
+		}
+	}
+	_, _ = commandRunner(ctx, "uci", "commit", "firewall")
+	_, _ = commandRunner(ctx, "service", "firewall", "reload")
 }
 
 func (d *WGDriver) removeSections(ctx context.Context, iface string) error {
