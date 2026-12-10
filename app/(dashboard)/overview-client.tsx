@@ -146,7 +146,7 @@ export function OverviewClient({ initial, routerName }: { initial: OverviewData;
           <img
             src="/icon.png"
             alt=""
-            className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-xl object-cover"
+            className="logo-mark w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-xl object-cover"
           />
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold text-[var(--foreground)] truncate">
