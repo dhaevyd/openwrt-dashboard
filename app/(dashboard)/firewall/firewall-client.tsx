@@ -116,41 +116,73 @@ export function FirewallClient({ zones, rules: initialRules }: { zones: Zone[]; 
 
       {/* Zones tab */}
       {tab === "zones" && (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-[var(--border)]">
-                <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Name</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Input</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Output</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Forward</th>
-                <th className="hidden sm:table-cell text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Masquerade</th>
-                <th className="hidden sm:table-cell text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">MTU Fix</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {zones.map((z) => (
-                <tr key={z.id} className="hover:bg-[var(--nav-hover)] transition-colors">
-                  <td className="px-4 py-3 font-mono font-medium">{z.name}</td>
-                  <td className="px-4 py-3">{policyBadge(z.input)}</td>
-                  <td className="px-4 py-3">{policyBadge(z.output)}</td>
-                  <td className="px-4 py-3">{policyBadge(z.forward)}</td>
-                  <td className="hidden sm:table-cell px-4 py-3">
-                    {z.masq === "1" ? <Badge variant="success">Yes</Badge> : <span className="text-[var(--foreground-muted)] text-xs">No</span>}
-                  </td>
-                  <td className="hidden sm:table-cell px-4 py-3">
-                    {z.mtu_fix === "1" ? <Badge variant="accent">Yes</Badge> : <span className="text-[var(--foreground-muted)] text-xs">No</span>}
-                  </td>
+        <>
+          {/* Mobile cards */}
+          <div className="sm:hidden space-y-2">
+            {zones.length === 0 ? (
+              <p className="text-center text-sm text-[var(--foreground-muted)] py-8">No zones found</p>
+            ) : zones.map((z) => (
+              <div key={z.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 space-y-3">
+                <div className="font-mono font-semibold text-sm">{z.name}</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[["Input", z.input], ["Output", z.output], ["Forward", z.forward]].map(([label, val]) => (
+                    <div key={label as string}>
+                      <div className="text-[10px] uppercase tracking-wider text-[var(--foreground-muted)] mb-1">{label as string}</div>
+                      {policyBadge(val as string)}
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center gap-4 pt-1 border-t border-[var(--border)]">
+                  <div className="flex items-center gap-1.5 text-xs text-[var(--foreground-muted)]">
+                    <span>Masq:</span>
+                    {z.masq === "1" ? <Badge variant="success">Yes</Badge> : <span>No</span>}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs text-[var(--foreground-muted)]">
+                    <span>MTU Fix:</span>
+                    {z.mtu_fix === "1" ? <Badge variant="accent">Yes</Badge> : <span>No</span>}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop table */}
+          <div className="hidden sm:block rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-[var(--border)]">
+                  <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Name</th>
+                  <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Input</th>
+                  <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Output</th>
+                  <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Forward</th>
+                  <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">Masquerade</th>
+                  <th className="text-left px-4 py-3 text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">MTU Fix</th>
                 </tr>
-              ))}
-              {zones.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-[var(--foreground-muted)] text-sm">No zones found</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {zones.map((z) => (
+                  <tr key={z.id} className="hover:bg-[var(--nav-hover)] transition-colors">
+                    <td className="px-4 py-3 font-mono font-medium">{z.name}</td>
+                    <td className="px-4 py-3">{policyBadge(z.input)}</td>
+                    <td className="px-4 py-3">{policyBadge(z.output)}</td>
+                    <td className="px-4 py-3">{policyBadge(z.forward)}</td>
+                    <td className="px-4 py-3">
+                      {z.masq === "1" ? <Badge variant="success">Yes</Badge> : <span className="text-[var(--foreground-muted)] text-xs">No</span>}
+                    </td>
+                    <td className="px-4 py-3">
+                      {z.mtu_fix === "1" ? <Badge variant="accent">Yes</Badge> : <span className="text-[var(--foreground-muted)] text-xs">No</span>}
+                    </td>
+                  </tr>
+                ))}
+                {zones.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-[var(--foreground-muted)] text-sm">No zones found</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       {/* Rules tab */}

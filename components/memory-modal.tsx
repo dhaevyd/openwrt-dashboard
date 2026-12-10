@@ -60,11 +60,12 @@ export function MemoryModal({ open, onClose }: { open: boolean; onClose: () => v
   const usedPct = m && m.total ? Math.round((used / m.total) * 100) : 0;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center">
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-lg max-h-[85vh] flex flex-col rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl">
+      <div className="relative w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-2xl sm:rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl">
+
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] shrink-0">
           <div className="flex items-center gap-2">
             <MemoryStick className="w-4 h-4 text-indigo-400" />
             <h2 className="text-sm font-semibold">Memory Usage</h2>
@@ -74,14 +75,14 @@ export function MemoryModal({ open, onClose }: { open: boolean; onClose: () => v
               onClick={() => void load()}
               disabled={loading}
               title="Refresh"
-              className="w-7 h-7 flex items-center justify-center rounded-lg text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors disabled:opacity-50"
+              className="w-8 h-8 flex items-center justify-center rounded-lg text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-white/5 transition-colors disabled:opacity-50"
             >
               {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
             </button>
             <button
               onClick={onClose}
               title="Close"
-              className="w-7 h-7 flex items-center justify-center rounded-lg text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors"
+              className="w-8 h-8 flex items-center justify-center rounded-lg text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-white/5 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -101,80 +102,68 @@ export function MemoryModal({ open, onClose }: { open: boolean; onClose: () => v
             <div className="flex items-center justify-between text-sm">
               <span className="text-[var(--foreground-muted)]">Used</span>
               <span className="font-semibold tabular-nums">
-                {fmt(used)} <span className="text-[var(--foreground-muted)] font-normal">/ {fmt(m?.total ?? 0)} ({usedPct}%)</span>
+                {fmt(used)}{" "}
+                <span className="text-[var(--foreground-muted)] font-normal">/ {fmt(m?.total ?? 0)} ({usedPct}%)</span>
               </span>
             </div>
             <div className="h-2 rounded-full bg-white/10 overflow-hidden">
               <div
-                className={`h-full rounded-full ${usedPct > 80 ? "bg-red-500" : usedPct > 60 ? "bg-amber-500" : "bg-indigo-500"}`}
+                className={`h-full rounded-full transition-all ${usedPct > 80 ? "bg-red-500" : usedPct > 60 ? "bg-amber-500" : "bg-indigo-500"}`}
                 style={{ width: `${Math.min(usedPct, 100)}%` }}
               />
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+            <div className="grid grid-cols-2 gap-2 pt-1">
               {[
                 ["Available", m?.available],
                 ["Free", m?.free],
                 ["Cached", m?.cached],
                 ["Buffered", m?.buffered],
               ].map(([label, val]) => (
-                <div key={label as string} className="rounded-lg border border-[var(--border)] bg-white/[0.02] px-2.5 py-2">
+                <div key={label as string} className="rounded-lg border border-[var(--border)] bg-white/[0.02] px-3 py-2">
                   <div className="text-[10px] uppercase tracking-wider text-[var(--foreground-muted)]">{label as string}</div>
-                  <div className="text-xs font-mono mt-0.5">{fmt((val as number) ?? 0)}</div>
+                  <div className="text-sm font-mono font-medium mt-0.5">{fmt((val as number) ?? 0)}</div>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Top RAM users */}
+          {/* Top RAM users — stacked rows, no table */}
           <div>
             <div className="flex items-baseline justify-between mb-2">
               <h3 className="text-xs font-medium uppercase tracking-wider text-[var(--foreground-muted)]">Top RAM users</h3>
-              <span className="text-[10px] text-[var(--foreground-muted)]">by virtual size (VSZ)</span>
+              <span className="text-[10px] text-[var(--foreground-muted)]">VSZ</span>
             </div>
             {!data && loading ? (
               <div className="space-y-2">
                 {Array.from({ length: 5 }).map((_, i) => (
-                  <div key={i} className="h-8 rounded-lg bg-white/5 animate-pulse" />
+                  <div key={i} className="h-10 rounded-lg bg-white/5 animate-pulse" />
                 ))}
               </div>
             ) : data && data.processes.length === 0 ? (
               <p className="text-sm text-[var(--foreground-muted)]">No process data.</p>
             ) : (
-              <div className="rounded-lg border border-[var(--border)] overflow-hidden">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
-                      <th className="text-left font-medium px-2.5 py-1.5">User</th>
-                      <th className="text-left font-medium px-2.5 py-1.5">Command</th>
-                      <th className="text-right font-medium px-2.5 py-1.5">RAM%</th>
-                      <th className="text-right font-medium px-2.5 py-1.5">VSZ</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border)]">
-                    {data?.processes.map((p, i) => (
-                      <tr key={`${p.pid ?? i}`} className="hover:bg-white/[0.02]">
-                        <td className="px-2.5 py-1.5 text-[var(--foreground-muted)] whitespace-nowrap">{p.user || "—"}</td>
-                        <td className="px-2.5 py-1.5">
-                          <span className="font-mono text-indigo-300 break-all line-clamp-1">{p.command || "—"}</span>
-                        </td>
-                        <td className="px-2.5 py-1.5 text-right tabular-nums">
-                          <span className={`font-semibold ${p.memPct >= 5 ? "text-red-400" : p.memPct >= 2 ? "text-amber-400" : ""}`}>
-                            {p.memPct}%
-                          </span>
-                        </td>
-                        <td className="px-2.5 py-1.5 text-right tabular-nums text-[var(--foreground-muted)]">{fmt(p.vsz)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="rounded-lg border border-[var(--border)] divide-y divide-[var(--border)] overflow-hidden">
+                {data?.processes.map((p, i) => (
+                  <div key={`${p.pid ?? i}`} className="flex items-center gap-3 px-3 py-2.5 hover:bg-white/[0.02]">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-mono text-indigo-300 truncate">{p.command || "—"}</div>
+                      <div className="text-[10px] text-[var(--foreground-muted)] mt-0.5">{p.user || "—"}</div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className={`text-xs font-semibold tabular-nums ${p.memPct >= 5 ? "text-red-400" : p.memPct >= 2 ? "text-amber-400" : ""}`}>
+                        {p.memPct}%
+                      </div>
+                      <div className="text-[10px] text-[var(--foreground-muted)] tabular-nums mt-0.5">{fmt(p.vsz)}</div>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
 
-          <p className="text-[10px] text-[var(--foreground-muted)] leading-relaxed">
-            Per-process RSS is not exposed by rpcd. VSZ = virtual memory size, so RAM% is an
-            upper bound and can exceed 100% of physical RAM (AdGuard/vpn-manager map large
-            address spaces). Aggregate numbers come from <span className="font-mono">system.info</span>.
+          <p className="text-[10px] text-[var(--foreground-muted)] leading-relaxed pb-2">
+            VSZ = virtual memory size; RAM% is an upper bound. Aggregate from{" "}
+            <span className="font-mono">system.info</span>.
           </p>
         </div>
       </div>

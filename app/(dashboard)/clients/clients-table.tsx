@@ -451,12 +451,12 @@ export function ClientsTable({ clients: initial }: { clients: RawClient[] }) {
   return (
     <>
       <div className="space-y-6">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
           <div>
             <h1 className="text-2xl font-semibold">Clients</h1>
             <p className="text-sm text-[var(--foreground-muted)] mt-0.5">Static reservations and active leases</p>
           </div>
-          <div className="flex items-center gap-2 flex-wrap justify-end shrink-0">
+          <div className="flex items-center gap-2 flex-wrap">
             <Badge variant="success"><Users className="w-3 h-3 mr-1" />{online} online</Badge>
             <Badge variant="muted">{sorted.length} {hideOffline ? "shown" : "total"}</Badge>
             {offline > 0 && (

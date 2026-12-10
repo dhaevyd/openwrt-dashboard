@@ -68,12 +68,17 @@ export default async function WifiPage() {
         <div key={dev} className="space-y-4">
           <Card>
             <CardHeader>
-              <div className="flex items-center gap-2">
-                <Wifi className="w-4 h-4 text-[var(--foreground-muted)]" />
-                <CardTitle>{w.frequency >= 5000 ? "5 GHz" : "2.4 GHz"} · {w.ssid}</CardTitle>
-              </div>
-              <Badge variant="success">Active</Badge>
+              {/* Title row — stacks on mobile */}
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Wifi className="w-4 h-4 text-[var(--foreground-muted)] shrink-0" />
+                  <CardTitle>{w.frequency >= 5000 ? "5 GHz" : "2.4 GHz"} · {w.ssid}</CardTitle>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="success">Active</Badge>
                   <WifiActions device={dev} active={true} ssid={w.ssid} channel={w.channel} initialKey={keyBySsid.get(w.ssid) ?? ""} />
+                </div>
+              </div>
             </CardHeader>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
               {[
@@ -91,7 +96,7 @@ export default async function WifiPage() {
               ].map(([label, val]) => (
                 <div key={label}>
                   <p className="text-xs text-[var(--foreground-muted)] mb-0.5">{label}</p>
-                  <p className="font-mono text-xs">{val ?? "—"}</p>
+                  <p className="font-mono text-xs break-all">{val ?? "—"}</p>
                 </div>
               ))}
             </div>
@@ -102,13 +107,48 @@ export default async function WifiPage() {
               <CardHeader>
                 <CardTitle>Associated Stations ({assoc.results.length})</CardTitle>
               </CardHeader>
-              <div className="overflow-x-auto">
+
+              {/* Mobile station cards */}
+              <div className="sm:hidden divide-y divide-[var(--border)]">
+                {assoc.results.map((s: {
+                  mac: string; signal: number; noise: number;
+                  tx?: { rate: number; packets?: number; bytes?: number };
+                  rx?: { rate: number; packets?: number; bytes?: number };
+                }) => (
+                  <div key={s.mac} className="py-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs text-indigo-300 truncate">{s.mac}</span>
+                      <StationActions mac={s.mac} device={dev} />
+                    </div>
+                    <div className="flex items-center gap-4 flex-wrap">
+                      <SignalBars signal={s.signal} />
+                      <span className="text-xs text-[var(--foreground-muted)]">{s.noise} dBm noise</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                      {[
+                        ["TX", s.tx?.rate ? `${(s.tx.rate / 1000).toFixed(0)} Mbps` : "—"],
+                        ["RX", s.rx?.rate ? `${(s.rx.rate / 1000).toFixed(0)} Mbps` : "—"],
+                        ["TX Data", fmtBytes(s.tx?.bytes)],
+                        ["RX Data", fmtBytes(s.rx?.bytes)],
+                      ].map(([lbl, v]) => (
+                        <div key={lbl as string}>
+                          <span className="text-[10px] text-[var(--foreground-muted)] uppercase tracking-wider">{lbl as string} </span>
+                          <span className="text-xs font-mono">{v as string}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop table */}
+              <div className="hidden sm:block overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-[var(--border)]">
                       <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4">MAC</th>
                       <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4">Signal</th>
-                      <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4 hidden sm:table-cell">Noise</th>
+                      <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4">Noise</th>
                       <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4">TX Rate</th>
                       <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4">RX Rate</th>
                       <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4 hidden md:table-cell">TX Pkts</th>
@@ -124,10 +164,10 @@ export default async function WifiPage() {
                       tx?: { rate: number; packets?: number; bytes?: number };
                       rx?: { rate: number; packets?: number; bytes?: number };
                     }) => (
-                      <tr key={s.mac} className="hover:bg-white/[0.02] group">
+                      <tr key={s.mac} className="hover:bg-white/[0.02]">
                         <td className="py-2 pr-4 font-mono text-xs text-indigo-300">{s.mac}</td>
                         <td className="py-2 pr-4"><SignalBars signal={s.signal} /></td>
-                        <td className="py-2 pr-4 text-xs hidden sm:table-cell">{s.noise} dBm</td>
+                        <td className="py-2 pr-4 text-xs">{s.noise} dBm</td>
                         <td className="py-2 pr-4 text-xs">{s.tx?.rate ? `${(s.tx.rate / 1000).toFixed(0)} Mbps` : "—"}</td>
                         <td className="py-2 pr-4 text-xs">{s.rx?.rate ? `${(s.rx.rate / 1000).toFixed(0)} Mbps` : "—"}</td>
                         <td className="py-2 pr-4 text-xs hidden md:table-cell">{s.tx?.packets?.toLocaleString() ?? "—"}</td>

@@ -1,9 +1,9 @@
 {
-  "name": "d4rk-router",
-  "version": "0.1.5",
+  "name": "openwrt-dashboard",
+  "version": "0.1.7",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -p 53001",
     "build": "next build",
     "start": "next start"
   },

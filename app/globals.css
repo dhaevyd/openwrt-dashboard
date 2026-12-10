@@ -64,4 +64,13 @@ html, body { overflow-x: hidden; max-width: 100%; }
   /* Tables wrap their content instead of forcing horizontal scroll */
   table { table-layout: auto !important; }
   table th, table td { overflow-wrap: anywhere; word-break: break-word; }
+
+  /* Hide scrollbars on overflow-x scroll containers */
+  .overflow-x-auto {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .overflow-x-auto::-webkit-scrollbar {
+    display: none;
+  }
 }

@@ -156,32 +156,33 @@ export function WifiActions({
       {/* Scan Modal */}
       {showScan && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm"
           onClick={() => setShowScan(false)}
         >
           <div
-            className="bg-[var(--surface)] border border-[var(--border)] rounded-lg w-full max-w-lg max-h-[90vh] overflow-y-auto mx-4 p-4"
+            className="bg-[var(--surface)] border border-[var(--border)] rounded-t-2xl sm:rounded-xl w-full sm:max-w-lg max-h-[92dvh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)] shrink-0">
               <h3 className="text-sm font-semibold">Nearby Networks · {device}</h3>
               <button
                 onClick={() => setShowScan(false)}
-                className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]"
+                className="w-8 h-8 flex items-center justify-center rounded-lg text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-white/5"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+            <div className="overflow-y-auto flex-1 px-4 py-3">
             {scanning ? (
               <p className="text-xs text-[var(--foreground-muted)] py-6 text-center">Scanning…</p>
             ) : scanResults && scanResults.length === 0 ? (
               <p className="text-xs text-[var(--foreground-muted)] py-6 text-center">No networks found.</p>
             ) : (
-              <div className="overflow-y-auto max-h-72 divide-y divide-[var(--border)]">
+              <div className="divide-y divide-[var(--border)]">
                 {(scanResults ?? []).map((n, i) => (
                   <div
                     key={i}
-                    className="flex items-center justify-between py-2 text-xs hover:bg-white/[0.02]"
+                    className="flex items-center justify-between py-2.5 text-xs hover:bg-white/[0.02]"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       {n.encryption?.enabled ? (
@@ -190,9 +191,6 @@ export function WifiActions({
                         <Unlock className="w-3 h-3 text-green-400 shrink-0" />
                       )}
                       <span className="font-medium truncate">{n.ssid || "(hidden)"}</span>
-                      <span className="text-[var(--foreground-muted)] font-mono shrink-0 hidden sm:inline">
-                        {n.bssid}
-                      </span>
                     </div>
                     <div className="flex items-center gap-3 shrink-0 ml-2 text-[var(--foreground-muted)]">
                       <span>ch {n.channel}</span>
@@ -202,6 +200,7 @@ export function WifiActions({
                 ))}
               </div>
             )}
+            </div>
           </div>
         </div>
       )}
@@ -209,23 +208,23 @@ export function WifiActions({
       {/* Edit Modal */}
       {showEdit && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm"
           onClick={() => setShowEdit(false)}
         >
           <div
-            className="bg-[var(--surface)] border border-[var(--border)] rounded-lg w-full max-w-sm max-h-[90vh] overflow-y-auto mx-4 p-4"
+            className="bg-[var(--surface)] border border-[var(--border)] rounded-t-2xl sm:rounded-xl w-full sm:max-w-sm max-h-[92dvh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)] shrink-0">
               <h3 className="text-sm font-semibold">Edit WiFi · {device}</h3>
               <button
                 onClick={() => setShowEdit(false)}
-                className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]"
+                className="w-8 h-8 flex items-center justify-center rounded-lg text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-white/5"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="space-y-3">
+            <div className="overflow-y-auto flex-1 px-4 py-4 space-y-3">
               <div>
                 <label className="text-xs text-[var(--foreground-muted)] block mb-1">SSID</label>
                 <input
@@ -332,7 +331,7 @@ export function WifiActions({
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2 mt-4">
+            <div className="flex justify-end gap-2 px-4 py-3 border-t border-[var(--border)] shrink-0">
               <button
                 onClick={() => setShowEdit(false)}
                 className="px-3 py-1.5 text-xs rounded border border-[var(--border)] hover:bg-white/5"

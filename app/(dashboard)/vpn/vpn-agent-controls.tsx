@@ -181,73 +181,71 @@ export function VpnAgentControls({ requireDashboardAuth = false }: { requireDash
   return (
     <>
       <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-indigo-500/10 border border-indigo-500/25 flex items-center justify-center shrink-0">
-              <ServerCog className="w-5 h-5 text-indigo-400" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-sm font-semibold">vpn-manager</span>
-                {headlineVersion && (
-                  <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-mono ${
-                    versionMismatch
-                      ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
-                      : "border-[var(--border)] bg-[var(--nav-hover)] text-[var(--foreground-muted)]"
-                  }`}>
-                    v{headlineVersion}
-                  </span>
-                )}
-                {badge}
-              </div>
-              <p className="text-xs text-[var(--foreground-muted)] mt-1">{detail}</p>
-            </div>
+        {/* Info row */}
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-lg bg-indigo-500/10 border border-indigo-500/25 flex items-center justify-center shrink-0">
+            <ServerCog className="w-5 h-5 text-indigo-400" />
           </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-sm font-semibold">vpn-manager</span>
+              {headlineVersion && (
+                <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-mono ${
+                  versionMismatch
+                    ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                    : "border-[var(--border)] bg-[var(--nav-hover)] text-[var(--foreground-muted)]"
+                }`}>
+                  v{headlineVersion}
+                </span>
+              )}
+              {badge}
+            </div>
+            <p className="text-xs text-[var(--foreground-muted)] mt-1">{detail}</p>
+          </div>
+          {/* Refresh always visible top-right */}
+          <button
+            onClick={() => void check()}
+            className="w-9 h-9 rounded-lg border border-[var(--border)] flex items-center justify-center text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors shrink-0"
+            title="Refresh agent status"
+            aria-label="Refresh agent status"
+          >
+            <RefreshCw className="w-4 h-4" />
+          </button>
+        </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+        {/* Action buttons — full width row below info, wraps on mobile */}
+        <div className="flex flex-wrap gap-2 pt-1">
+          {installed && (
             <button
-              onClick={() => void check()}
-              className="w-9 h-9 rounded-lg border border-[var(--border)] flex items-center justify-center text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors"
-              title="Refresh agent status"
-              aria-label="Refresh agent status"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </button>
-
-            {installed && (
-              <button
-                onClick={reset}
-                disabled={busy !== null}
-                className="flex items-center gap-2 text-xs font-semibold px-3 py-2 rounded-lg border border-red-500/60 bg-red-500/10 text-red-200 hover:bg-red-500/20 transition-colors disabled:opacity-50"
-                title="Remove agent and all VPN state (clean reset)"
-              >
-                <Eraser className="w-4 h-4" />
-                {busy === "purge" ? "Resetting…" : "Clean reset"}
-              </button>
-            )}
-
-            {installed && (
-              <button
-                onClick={remove}
-                disabled={busy !== null}
-                className="flex items-center gap-2 text-xs font-semibold px-3 py-2 rounded-lg border border-[var(--border)] text-[var(--foreground-muted)] hover:text-red-300 hover:border-red-500/40 transition-colors disabled:opacity-50"
-                title="Remove the agent, keep config and data"
-              >
-                <PackageMinus className="w-4 h-4" />
-                {busy === "remove" ? "Removing…" : "Remove agent"}
-              </button>
-            )}
-
-            <button
-              onClick={deploy}
+              onClick={reset}
               disabled={busy !== null}
-              className="flex items-center gap-2 text-xs font-semibold px-3 py-2 rounded-lg border border-indigo-500/40 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20 transition-colors disabled:opacity-50"
-              title="Deploy the agent bundled in this dashboard image"
+              className="flex items-center gap-2 text-xs font-semibold px-3 py-2 rounded-lg border border-red-500/60 bg-red-500/10 text-red-200 hover:bg-red-500/20 transition-colors disabled:opacity-50"
+              title="Remove agent and all VPN state (clean reset)"
             >
-              <Rocket className="w-4 h-4" />
-              {deployLabel}
+              <Eraser className="w-4 h-4" />
+              {busy === "purge" ? "Resetting…" : "Clean reset"}
             </button>
-          </div>
+          )}
+          {installed && (
+            <button
+              onClick={remove}
+              disabled={busy !== null}
+              className="flex items-center gap-2 text-xs font-semibold px-3 py-2 rounded-lg border border-[var(--border)] text-[var(--foreground-muted)] hover:text-red-300 hover:border-red-500/40 transition-colors disabled:opacity-50"
+              title="Remove the agent, keep config and data"
+            >
+              <PackageMinus className="w-4 h-4" />
+              {busy === "remove" ? "Removing…" : "Remove agent"}
+            </button>
+          )}
+          <button
+            onClick={deploy}
+            disabled={busy !== null}
+            className="flex items-center gap-2 text-xs font-semibold px-3 py-2 rounded-lg border border-indigo-500/40 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20 transition-colors disabled:opacity-50"
+            title="Deploy the agent bundled in this dashboard image"
+          >
+            <Rocket className="w-4 h-4" />
+            {deployLabel}
+          </button>
         </div>
 
         {(state === "missing" || state === "unreachable") && (
@@ -260,8 +258,8 @@ export function VpnAgentControls({ requireDashboardAuth = false }: { requireDash
       </div>
 
       {log && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-2xl bg-[var(--background)] border border-[var(--border)] rounded-xl shadow-2xl flex flex-col max-h-[80vh]">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm">
+          <div className="w-full sm:max-w-2xl bg-[var(--background)] border border-[var(--border)] rounded-t-2xl sm:rounded-xl shadow-2xl flex flex-col max-h-[92dvh]">
             <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
               <span className="text-sm font-medium flex items-center gap-2">
                 <Terminal className="w-4 h-4 text-indigo-400" />

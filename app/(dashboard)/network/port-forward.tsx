@@ -93,120 +93,137 @@ export function PortForward({ rules: initial }: { rules: Rule[] }) {
   }
 
   return (
-    <Card className="p-0 overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-[var(--border)]">
-            {[
-              { label: "Name", cls: "" },
-              { label: "Ext Port", cls: "" },
-              { label: "Internal IP", cls: "" },
-              { label: "Int Port", cls: "hidden sm:table-cell" },
-              { label: "Proto", cls: "hidden sm:table-cell" },
-              { label: "", cls: "" },
-            ].map(({ label, cls }) => (
-              <th key={label} className={`text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3 ${cls}`}>{label}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-[var(--border)]">
-          {rules.length === 0 && !showAdd && (
-            <tr><td colSpan={6} className="px-4 py-6 text-center text-sm text-[var(--foreground-muted)]">No port forwarding rules</td></tr>
-          )}
-          {rules.map((r) =>
-            editingId === r.id ? (
-              <tr key={r.id} className="bg-indigo-500/5">
-                <td className="px-3 py-2">
-                  <input value={editForm.name} onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))} placeholder="Name" className={inputCls} />
-                </td>
-                <td className="px-3 py-2">
-                  <input value={editForm.src_dport} onChange={(e) => setEditForm((f) => ({ ...f, src_dport: e.target.value }))} placeholder="8080" className={inputCls} />
-                </td>
-                <td className="px-3 py-2">
-                  <input value={editForm.dest_ip} onChange={(e) => setEditForm((f) => ({ ...f, dest_ip: e.target.value }))} placeholder="192.168.2.x" className={inputCls} />
-                </td>
-                <td className="px-3 py-2 hidden sm:table-cell">
-                  <input value={editForm.dest_port} onChange={(e) => setEditForm((f) => ({ ...f, dest_port: e.target.value }))} placeholder="8080" className={inputCls} />
-                </td>
-                <td className="px-3 py-2 hidden sm:table-cell">
-                  <ProtoSelect value={editForm.proto} onChange={(v) => setEditForm((f) => ({ ...f, proto: v }))} />
-                </td>
-                <td className="px-3 py-2">
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => saveEdit(r.id)} disabled={busy === r.id}
-                      title="Save" className="text-green-400 hover:text-green-300 disabled:opacity-40 transition-colors">
-                      <Check className="w-4 h-4" />
-                    </button>
-                    <button onClick={() => setEditingId(null)} title="Cancel"
-                      className="text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors">
-                      <X className="w-4 h-4" />
-                    </button>
+    <div className="space-y-3">
+      {error && <div className="rounded-lg border border-red-500/30 px-4 py-2 text-xs text-red-400">{error}</div>}
+
+      {/* Mobile: cards */}
+      <div className="sm:hidden space-y-2">
+        {rules.length === 0 && !showAdd && (
+          <Card className="px-4 py-6 text-center text-sm text-[var(--foreground-muted)]">No port forwarding rules</Card>
+        )}
+        {rules.map((r) =>
+          editingId === r.id ? (
+            <Card key={r.id} className="p-4 space-y-2 bg-indigo-500/5">
+              <input value={editForm.name} onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))} placeholder="Name" className={inputCls} />
+              <input value={editForm.src_dport} onChange={(e) => setEditForm((f) => ({ ...f, src_dport: e.target.value }))} placeholder="Ext port (8080)" className={inputCls} />
+              <input value={editForm.dest_ip} onChange={(e) => setEditForm((f) => ({ ...f, dest_ip: e.target.value }))} placeholder="Internal IP" className={inputCls} />
+              <input value={editForm.dest_port} onChange={(e) => setEditForm((f) => ({ ...f, dest_port: e.target.value }))} placeholder="Int port (8080)" className={inputCls} />
+              <ProtoSelect value={editForm.proto} onChange={(v) => setEditForm((f) => ({ ...f, proto: v }))} />
+              <div className="flex items-center gap-3 pt-1">
+                <button onClick={() => saveEdit(r.id)} disabled={busy === r.id} className="text-green-400 hover:text-green-300 disabled:opacity-40 transition-colors"><Check className="w-4 h-4" /></button>
+                <button onClick={() => setEditingId(null)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors"><X className="w-4 h-4" /></button>
+              </div>
+            </Card>
+          ) : (
+            <Card key={r.id} className="p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 space-y-1">
+                  <div className="font-medium text-sm">{r.name}</div>
+                  <div className="text-xs text-[var(--foreground-muted)]">
+                    <span className="font-mono text-indigo-400">{r.src_dport}</span>
+                    {" → "}
+                    <span className="font-mono">{r.dest_ip}:{r.dest_port}</span>
                   </div>
-                </td>
-              </tr>
-            ) : (
-              <tr key={r.id} className="hover:bg-white/[0.02] transition-colors">
-                <td className="px-4 py-3 font-medium">{r.name}</td>
-                <td className="px-4 py-3 font-mono text-xs text-indigo-400">{r.src_dport}</td>
-                <td className="px-4 py-3 font-mono text-xs">{r.dest_ip}</td>
-                <td className="px-4 py-3 font-mono text-xs hidden sm:table-cell">{r.dest_port}</td>
-                <td className="px-4 py-3 hidden sm:table-cell"><Badge variant="muted">{r.proto}</Badge></td>
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-3">
-                    <button onClick={() => startEdit(r)} disabled={busy === r.id} title="Edit"
-                      className="text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40">
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button onClick={() => deleteRule(r.id)} disabled={busy === r.id} title="Delete"
-                      className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            )
-          )}
-          {showAdd && (
-            <tr className="bg-indigo-500/5">
-              <td className="px-3 py-2">
-                <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Name" className={inputCls} />
-              </td>
-              <td className="px-3 py-2">
-                <input value={form.src_dport} onChange={(e) => setForm((f) => ({ ...f, src_dport: e.target.value }))} placeholder="8080" className={inputCls} />
-              </td>
-              <td className="px-3 py-2">
-                <input value={form.dest_ip} onChange={(e) => setForm((f) => ({ ...f, dest_ip: e.target.value }))} placeholder="192.168.2.x" className={inputCls} />
-              </td>
-              <td className="px-3 py-2 hidden sm:table-cell">
-                <input value={form.dest_port} onChange={(e) => setForm((f) => ({ ...f, dest_port: e.target.value }))} placeholder="8080" className={inputCls} />
-              </td>
-              <td className="px-3 py-2 hidden sm:table-cell">
-                <ProtoSelect value={form.proto} onChange={(v) => setForm((f) => ({ ...f, proto: v }))} />
-              </td>
-              <td className="px-3 py-2">
-                <div className="flex items-center gap-2">
-                  <button onClick={addRule} disabled={busy === "new"}
-                    className="text-xs bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1 rounded disabled:opacity-50 transition-colors">
-                    {busy === "new" ? "…" : "Add"}
-                  </button>
-                  <button onClick={() => setShowAdd(false)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]">
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                  <Badge variant="muted">{r.proto}</Badge>
                 </div>
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-      {error && <div className="px-4 py-2 border-t border-red-500/30 text-xs text-red-400">{error}</div>}
-      {!showAdd && (
-        <div className="px-4 py-3 border-t border-[var(--border)]">
-          <button onClick={() => { setShowAdd(true); setError(""); }}
-            className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 transition-colors">
+                <div className="flex items-center gap-3 shrink-0">
+                  <button onClick={() => startEdit(r)} disabled={busy === r.id} className="text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40"><Pencil className="w-4 h-4" /></button>
+                  <button onClick={() => deleteRule(r.id)} disabled={busy === r.id} className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40"><Trash2 className="w-4 h-4" /></button>
+                </div>
+              </div>
+            </Card>
+          )
+        )}
+        {showAdd && (
+          <Card className="p-4 space-y-2 bg-indigo-500/5">
+            <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Name" className={inputCls} />
+            <input value={form.src_dport} onChange={(e) => setForm((f) => ({ ...f, src_dport: e.target.value }))} placeholder="Ext port (8080)" className={inputCls} />
+            <input value={form.dest_ip} onChange={(e) => setForm((f) => ({ ...f, dest_ip: e.target.value }))} placeholder="Internal IP (192.168.2.x)" className={inputCls} />
+            <input value={form.dest_port} onChange={(e) => setForm((f) => ({ ...f, dest_port: e.target.value }))} placeholder="Int port (8080)" className={inputCls} />
+            <ProtoSelect value={form.proto} onChange={(v) => setForm((f) => ({ ...f, proto: v }))} />
+            <div className="flex items-center gap-2 pt-1">
+              <button onClick={addRule} disabled={busy === "new"} className="text-xs bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1.5 rounded disabled:opacity-50 transition-colors">{busy === "new" ? "…" : "Add"}</button>
+              <button onClick={() => setShowAdd(false)} className="text-xs text-[var(--foreground-muted)] hover:text-[var(--foreground)]">Cancel</button>
+            </div>
+          </Card>
+        )}
+        {!showAdd && (
+          <button onClick={() => { setShowAdd(true); setError(""); }} className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 transition-colors px-1">
             <Plus className="w-3.5 h-3.5" /> Add rule
           </button>
-        </div>
-      )}
-    </Card>
+        )}
+      </div>
+
+      {/* Desktop: table */}
+      <Card className="hidden sm:block p-0 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-[var(--border)]">
+              {["Name", "Ext Port", "Internal IP", "Int Port", "Proto", ""].map((label) => (
+                <th key={label} className="text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3">{label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--border)]">
+            {rules.length === 0 && !showAdd && (
+              <tr><td colSpan={6} className="px-4 py-6 text-center text-sm text-[var(--foreground-muted)]">No port forwarding rules</td></tr>
+            )}
+            {rules.map((r) =>
+              editingId === r.id ? (
+                <tr key={r.id} className="bg-indigo-500/5">
+                  <td className="px-3 py-2"><input value={editForm.name} onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))} placeholder="Name" className={inputCls} /></td>
+                  <td className="px-3 py-2"><input value={editForm.src_dport} onChange={(e) => setEditForm((f) => ({ ...f, src_dport: e.target.value }))} placeholder="8080" className={inputCls} /></td>
+                  <td className="px-3 py-2"><input value={editForm.dest_ip} onChange={(e) => setEditForm((f) => ({ ...f, dest_ip: e.target.value }))} placeholder="192.168.2.x" className={inputCls} /></td>
+                  <td className="px-3 py-2"><input value={editForm.dest_port} onChange={(e) => setEditForm((f) => ({ ...f, dest_port: e.target.value }))} placeholder="8080" className={inputCls} /></td>
+                  <td className="px-3 py-2"><ProtoSelect value={editForm.proto} onChange={(v) => setEditForm((f) => ({ ...f, proto: v }))} /></td>
+                  <td className="px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <button onClick={() => saveEdit(r.id)} disabled={busy === r.id} className="text-green-400 hover:text-green-300 disabled:opacity-40 transition-colors"><Check className="w-4 h-4" /></button>
+                      <button onClick={() => setEditingId(null)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors"><X className="w-4 h-4" /></button>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                <tr key={r.id} className="hover:bg-white/[0.02] transition-colors">
+                  <td className="px-4 py-3 font-medium">{r.name}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-indigo-400">{r.src_dport}</td>
+                  <td className="px-4 py-3 font-mono text-xs">{r.dest_ip}</td>
+                  <td className="px-4 py-3 font-mono text-xs">{r.dest_port}</td>
+                  <td className="px-4 py-3"><Badge variant="muted">{r.proto}</Badge></td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <button onClick={() => startEdit(r)} disabled={busy === r.id} className="text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40"><Pencil className="w-3.5 h-3.5" /></button>
+                      <button onClick={() => deleteRule(r.id)} disabled={busy === r.id} className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40"><Trash2 className="w-3.5 h-3.5" /></button>
+                    </div>
+                  </td>
+                </tr>
+              )
+            )}
+            {showAdd && (
+              <tr className="bg-indigo-500/5">
+                <td className="px-3 py-2"><input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Name" className={inputCls} /></td>
+                <td className="px-3 py-2"><input value={form.src_dport} onChange={(e) => setForm((f) => ({ ...f, src_dport: e.target.value }))} placeholder="8080" className={inputCls} /></td>
+                <td className="px-3 py-2"><input value={form.dest_ip} onChange={(e) => setForm((f) => ({ ...f, dest_ip: e.target.value }))} placeholder="192.168.2.x" className={inputCls} /></td>
+                <td className="px-3 py-2"><input value={form.dest_port} onChange={(e) => setForm((f) => ({ ...f, dest_port: e.target.value }))} placeholder="8080" className={inputCls} /></td>
+                <td className="px-3 py-2"><ProtoSelect value={form.proto} onChange={(v) => setForm((f) => ({ ...f, proto: v }))} /></td>
+                <td className="px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <button onClick={addRule} disabled={busy === "new"} className="text-xs bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1 rounded disabled:opacity-50 transition-colors">{busy === "new" ? "…" : "Add"}</button>
+                    <button onClick={() => setShowAdd(false)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]"><X className="w-3.5 h-3.5" /></button>
+                  </div>
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+        {!showAdd && (
+          <div className="px-4 py-3 border-t border-[var(--border)]">
+            <button onClick={() => { setShowAdd(true); setError(""); }} className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 transition-colors">
+              <Plus className="w-3.5 h-3.5" /> Add rule
+            </button>
+          </div>
+        )}
+      </Card>
+    </div>
   );
 }

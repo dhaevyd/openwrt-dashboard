@@ -226,7 +226,7 @@ export function ProvidersPanel({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
         <div>
           <h2 className="text-lg font-semibold flex items-center gap-2">
             <span className="text-xs font-mono text-[var(--foreground-muted)]">STEP 1</span>
@@ -238,7 +238,7 @@ export function ProvidersPanel({
         </div>
         <button
           onClick={() => void openDialog()}
-          className="flex items-center gap-1.5 text-xs bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1.5 rounded transition-colors shrink-0"
+          className="flex items-center gap-1.5 text-xs bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1.5 rounded transition-colors self-start"
         >
           <Plus className="w-3.5 h-3.5" /> Add provider
         </button>
@@ -248,23 +248,52 @@ export function ProvidersPanel({
         <div className="rounded-lg border border-red-500/40 bg-red-500/5 px-4 py-3 text-sm text-red-400">{error}</div>
       )}
 
-      <Card className="p-0 overflow-x-auto">
+      {/* Mobile: card list */}
+      <div className="sm:hidden space-y-3">
+        {accounts.length === 0 && (
+          <Card className="px-4 py-6 text-center text-sm text-[var(--foreground-muted)]">
+            No providers yet — add one to start onboarding.
+          </Card>
+        )}
+        {accounts.map((a) => (
+          <Card key={a.id} className="p-4 space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-medium">{a.label}</div>
+                {a.notes && <div className="text-[11px] text-[var(--foreground-muted)]">{a.notes}</div>}
+                <div className="text-xs text-[var(--foreground-muted)] font-mono mt-0.5">{titleCase(a.kind)} · {a.protocol || "—"}</div>
+              </div>
+              <div className="flex items-center gap-3 shrink-0">
+                <button onClick={() => openEdit(a)} disabled={busy} className="text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40" title="Edit provider">
+                  <Pencil className="w-4 h-4" />
+                </button>
+                <button onClick={() => void removeProvider(a.id, a.label)} disabled={busy} className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40" title="Remove provider">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {a.tunnel_ready ? (
+                <Badge variant="success"><Check className="w-3 h-3 mr-0.5" /> ready</Badge>
+              ) : (
+                <Badge variant="warning"><AlertTriangle className="w-3 h-3 mr-0.5" /> adapter pending</Badge>
+              )}
+              <Badge variant={a.has_credentials ? "success" : "muted"}>
+                {a.has_credentials ? "credentials stored" : "no credentials"}
+              </Badge>
+            </div>
+            <CapabilityChips caps={a.capabilities} />
+          </Card>
+        ))}
+      </div>
+
+      {/* Desktop: table */}
+      <Card className="hidden sm:block p-0 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[var(--border)]">
-              {[
-                { label: "Provider", cls: "" },
-                { label: "Type", cls: "" },
-                { label: "Status", cls: "" },
-                { label: "Protocol", cls: "hidden sm:table-cell" },
-                { label: "Capabilities", cls: "hidden sm:table-cell" },
-                { label: "Credentials", cls: "hidden sm:table-cell" },
-                { label: "", cls: "" },
-              ].map(({ label, cls }) => (
-                <th
-                  key={label}
-                  className={`text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3 ${cls}`}
-                >
+              {["Provider", "Type", "Status", "Protocol", "Capabilities", "Credentials", ""].map((label) => (
+                <th key={label} className="text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3">
                   {label}
                 </th>
               ))}
@@ -284,45 +313,27 @@ export function ProvidersPanel({
                   <div className="font-medium">{a.label}</div>
                   {a.notes && <div className="text-[11px] text-[var(--foreground-muted)]">{a.notes}</div>}
                 </td>
-                <td className="px-4 py-3">
-                  <span className="text-xs">{titleCase(a.kind)}</span>
-                </td>
+                <td className="px-4 py-3"><span className="text-xs">{titleCase(a.kind)}</span></td>
                 <td className="px-4 py-3">
                   {a.tunnel_ready ? (
-                    <Badge variant="success">
-                      <Check className="w-3 h-3 mr-0.5" /> ready
-                    </Badge>
+                    <Badge variant="success"><Check className="w-3 h-3 mr-0.5" /> ready</Badge>
                   ) : (
-                    <Badge variant="warning">
-                      <AlertTriangle className="w-3 h-3 mr-0.5" /> adapter pending
-                    </Badge>
+                    <Badge variant="warning"><AlertTriangle className="w-3 h-3 mr-0.5" /> adapter pending</Badge>
                   )}
                 </td>
-                <td className="hidden sm:table-cell px-4 py-3 font-mono text-xs text-[var(--foreground-muted)]">{a.protocol || "—"}</td>
-                <td className="hidden sm:table-cell px-4 py-3">
-                  <CapabilityChips caps={a.capabilities} />
-                </td>
-                <td className="hidden sm:table-cell px-4 py-3">
+                <td className="px-4 py-3 font-mono text-xs text-[var(--foreground-muted)]">{a.protocol || "—"}</td>
+                <td className="px-4 py-3"><CapabilityChips caps={a.capabilities} /></td>
+                <td className="px-4 py-3">
                   <Badge variant={a.has_credentials ? "success" : "muted"}>
                     {a.has_credentials ? "stored (encrypted)" : "none"}
                   </Badge>
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-2">
-                    <button
-                      onClick={() => openEdit(a)}
-                      disabled={busy}
-                      className="text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40"
-                      title="Edit provider"
-                    >
+                    <button onClick={() => openEdit(a)} disabled={busy} className="text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40" title="Edit provider">
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      onClick={() => void removeProvider(a.id, a.label)}
-                      disabled={busy}
-                      className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40"
-                      title="Remove provider"
-                    >
+                    <button onClick={() => void removeProvider(a.id, a.label)} disabled={busy} className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40" title="Remove provider">
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -335,18 +346,18 @@ export function ProvidersPanel({
 
       {editing && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm"
           onClick={(e) => e.target === e.currentTarget && setEditing(null)}
         >
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl p-6">
-            <div className="flex items-center justify-between mb-5">
+          <div className="w-full sm:max-w-lg max-h-[92dvh] flex flex-col bg-[var(--surface)] border border-[var(--border)] rounded-t-2xl sm:rounded-2xl shadow-2xl">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] shrink-0">
               <h3 className="text-base font-semibold">Edit provider</h3>
-              <button onClick={() => setEditing(null)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]">
+              <button onClick={() => setEditing(null)} className="w-8 h-8 flex items-center justify-center rounded-lg text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-white/5">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-4">
+            <div className="overflow-y-auto flex-1 px-5 py-4 space-y-4">
               <div className="flex items-center gap-2 flex-wrap rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2">
                 <Badge variant="accent">{titleCase(editing.kind)}</Badge>
                 <Badge variant={editing.tunnel_ready ? "success" : "warning"}>
@@ -406,7 +417,7 @@ export function ProvidersPanel({
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2 mt-5">
+            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-[var(--border)] shrink-0">
               <button onClick={() => setEditing(null)} className="text-sm px-3 py-1.5 rounded text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors">Cancel</button>
               <button onClick={() => void saveEdit()} disabled={busy || !editForm.label.trim()} className="text-sm bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-1.5 rounded disabled:opacity-50 transition-colors">
                 {busy ? "Saving…" : "Save"}
@@ -418,18 +429,18 @@ export function ProvidersPanel({
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm"
           onClick={(e) => e.target === e.currentTarget && setOpen(false)}
         >
-          <div className="w-full max-w-lg bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl p-6">
-            <div className="flex items-center justify-between mb-5">
+          <div className="w-full sm:max-w-lg max-h-[92dvh] flex flex-col bg-[var(--surface)] border border-[var(--border)] rounded-t-2xl sm:rounded-2xl shadow-2xl">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] shrink-0">
               <h3 className="text-base font-semibold">Add provider</h3>
-              <button onClick={() => setOpen(false)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]">
+              <button onClick={() => setOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-lg text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-white/5">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-4">
+            <div className="overflow-y-auto flex-1 px-5 py-4 space-y-4">
               <div>
                 <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Provider type</label>
                 <div className="relative">
@@ -515,9 +526,9 @@ export function ProvidersPanel({
               </div>
             </div>
 
-            {error && <p className="text-xs text-red-400 mt-3">{error}</p>}
+            {error && <p className="text-xs text-red-400 px-5 pb-2">{error}</p>}
 
-            <div className="flex items-center justify-end gap-2 mt-6">
+            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-[var(--border)] shrink-0">
               <button
                 onClick={() => setOpen(false)}
                 className="text-sm px-3 py-1.5 rounded text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors"

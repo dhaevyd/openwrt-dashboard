@@ -80,14 +80,14 @@ export default async function VpnPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
         <div>
           <h1 className="text-2xl font-semibold">VPN</h1>
           <p className="text-sm text-[var(--foreground-muted)] mt-0.5">
             WireGuard tunnels · per-device policy routing · pbr
           </p>
         </div>
-        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+        <div className="flex items-center gap-1.5 flex-wrap">
           {SUPPORTED_PROTOCOLS.map((proto) => (
             <span
               key={proto.name}

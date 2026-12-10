@@ -4,9 +4,9 @@ import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import {
-  Lock, Key, Clock, ArrowDown, ArrowUp, Square, Trash2, Plus, X,
+  Lock, Clock, Square, Trash2, Plus, X,
   Upload, AlertTriangle, CheckCircle, Loader2, Timer,
-  Pencil, ChevronDown, ToggleLeft, ToggleRight,
+  Pencil, ChevronDown, ToggleLeft, ToggleRight, ShieldAlert,
 } from "lucide-react";
 import type { PolicyView, DeviceView } from "./routing-panel";
 import { usePasswordPrompt } from "@/components/dashboard/password-prompt";
@@ -74,13 +74,14 @@ type ConnectivityResult = {
   error?: string;
 };
 
-function fmtBytes(bytes: number): string {
-  if (bytes >= 1024 ** 4) return `${(bytes / 1024 ** 4).toFixed(2)} TB`;
-  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
-  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${bytes} B`;
-}
+type ConflictInfo = {
+  mac: string;
+  deviceName: string;
+  targetProfileId: string;
+  conflictProfileId: string;
+  conflictProfileName: string;
+  conflictPolicyId: string;
+};
 
 function fmtHandshake(epoch: number): { label: string; variant: "success" | "warning" | "danger" | "muted" } {
   if (!epoch) return { label: "Never", variant: "muted" };
@@ -90,11 +91,6 @@ function fmtHandshake(epoch: number): { label: string; variant: "success" | "war
     diff < 60 ? `${diff}s ago` : diff < 3600 ? `${Math.floor(diff / 60)} min ago` : `${Math.floor(diff / 3600)}h ago`;
   const mins = diff / 60;
   return { label, variant: mins > 10 ? "danger" : mins > 3 ? "warning" : "success" };
-}
-
-function shortKey(key?: string) {
-  if (!key) return "—";
-  return key.slice(0, 8) + "…" + key.slice(-6);
 }
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -132,8 +128,36 @@ function PreflightRow({ item }: { item: PreflightItem }) {
   );
 }
 
-const selectBase =
-  "w-full appearance-none bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 pr-8 text-sm focus:outline-none focus:border-indigo-500";
+const inputCls = "w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-2 text-sm focus:outline-none focus:border-indigo-500";
+const inputMonoCls = "w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-2 text-xs font-mono focus:outline-none focus:border-indigo-500";
+const selectBase = "w-full appearance-none bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-2 pr-8 text-sm focus:outline-none focus:border-indigo-500";
+
+// Modal shell — full-screen on mobile, centred card on sm+
+function Modal({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-[var(--surface)] border border-[var(--border)] shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function ModalWide({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl bg-[var(--surface)] border border-[var(--border)] shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden">
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export function VpnManager({
   initialProfiles,
@@ -165,37 +189,24 @@ export function VpnManager({
   const [error, setError] = useState(initialError ?? "");
   const [busy, setBusy] = useState<string | null>(null);
 
-
-  // Tunnel import modal
   const [showImport, setShowImport] = useState(false);
   const [importForm, setImportForm] = useState({ name: "", config: "", provider: "" });
   const [uploading, setUploading] = useState(false);
 
-  // Tunnel edit modal
   const [editProfile, setEditProfile] = useState<ProfileView | null>(null);
   const [editForm, setEditForm] = useState({
-    name: "",
-    provider: "",
-    config: "",
-    addresses: "",
-    listenPort: "",
-    dns: "",
-    mtu: "",
-    peerPublicKey: "",
-    peerEndpoint: "",
-    allowedIPs: "",
-    keepalive: "",
-    hasPsk: false,
-    psk: "",
+    name: "", provider: "", config: "", addresses: "", listenPort: "",
+    dns: "", mtu: "", peerPublicKey: "", peerEndpoint: "", allowedIPs: "",
+    keepalive: "", hasPsk: false, psk: "",
   });
   const [editUploading, setEditUploading] = useState(false);
 
-  // Pre-flight (triggered before connecting a tunnel for a device)
   const [preflightPending, setPreflightPending] = useState<{ mac: string; profileId: string } | null>(null);
   const [preflightItems, setPreflightItems] = useState<PreflightItem[]>([]);
   const [preflightDone, setPreflightDone] = useState(false);
 
-  // Rollback countdown
+  const [conflict, setConflict] = useState<ConflictInfo | null>(null);
+
   const [rollback, setRollback] = useState<{ profileId: string; name: string; expiresAt: number } | null>(null);
   const [rollbackSecs, setRollbackSecs] = useState(0);
 
@@ -219,7 +230,6 @@ export function VpnManager({
     }
   }, []);
 
-  // Poll live tunnel status every 5s
   useEffect(() => {
     if (profiles.length === 0) return;
     let cancelled = false;
@@ -237,7 +247,6 @@ export function VpnManager({
     return () => { cancelled = true; clearInterval(id); };
   }, [profiles]);
 
-  // Rollback countdown timer
   useEffect(() => {
     if (!rollback) return;
     const id = setInterval(async () => {
@@ -256,9 +265,7 @@ export function VpnManager({
           setError(`Auto-rolled back "${name}" — 90 s elapsed without confirmation`);
         } catch (e) {
           setError(e instanceof Error ? e.message : String(e));
-        } finally {
-          setBusy(null);
-        }
+        } finally { setBusy(null); }
       }
     }, 500);
     return () => clearInterval(id);
@@ -274,16 +281,44 @@ export function VpnManager({
     finally { setBusy(null); }
   }
 
-  // Build mac → policy map for quick lookup
-  const policyByMac = Object.fromEntries(
-    policies
-      .filter((p) => p.Scope === "device")
-      .map((p) => [p.Target.toLowerCase(), p]),
-  );
+  function isUp(profileId: string) {
+    const conn = connections[profileId];
+    return conn?.up ?? conn?.state === "connected";
+  }
+
+  // mac → active policy on a currently-up tunnel (excluding a given profile)
+  function activeConflict(mac: string, excludeProfileId: string): { policy: PolicyView; profileName: string } | null {
+    const conflictPolicy = policies.find(
+      (p) =>
+        p.Scope === "device" &&
+        p.RouteMode === "profile" &&
+        p.Target.toLowerCase() === mac.toLowerCase() &&
+        p.ProfileID !== excludeProfileId &&
+        isUp(p.ProfileID),
+    );
+    if (!conflictPolicy) return null;
+    const profileName = profiles.find((p) => p.id === conflictPolicy.ProfileID)?.name ?? conflictPolicy.ProfileID;
+    return { policy: conflictPolicy, profileName };
+  }
 
   // ── device assignment ─────────────────────────────────────────────────────
 
   async function runPreflight(mac: string, profileId: string) {
+    // Check for active conflict first — block before even running preflight
+    const conflict = activeConflict(mac, profileId);
+    if (conflict) {
+      const device = devices.find((d) => d.mac.toLowerCase() === mac.toLowerCase());
+      setConflict({
+        mac,
+        deviceName: device?.hostname ?? mac,
+        targetProfileId: profileId,
+        conflictProfileId: conflict.policy.ProfileID,
+        conflictProfileName: conflict.profileName,
+        conflictPolicyId: conflict.policy.ID,
+      });
+      return;
+    }
+
     setPreflightPending({ mac, profileId });
     setPreflightDone(false);
     setPreflightItems([
@@ -310,39 +345,29 @@ export function VpnManager({
 
   async function doAssign(mac: string, profileId: string) {
     await withBusy(`assign-${mac}`, async () => {
-      const existing = policyByMac[mac.toLowerCase()];
+      // Remove any existing policy for this device on this profile
+      const existing = policies.find(
+        (p) => p.Scope === "device" && p.Target.toLowerCase() === mac.toLowerCase() && p.ProfileID === profileId,
+      );
+      if (existing) await api(`policies/${existing.ID}`, { method: "DELETE" });
 
-      if (!profileId) {
-        // Remove policy → device falls back to WAN
-        if (existing) await api(`policies/${existing.ID}`, { method: "DELETE" });
-      } else {
-        const profile = profiles.find((p) => p.id === profileId);
-        const conn = connections[profileId];
-        const isUp = conn?.up ?? conn?.state === "connected";
-
-        // Bring tunnel up if not already running
-        if (!isUp) {
-          await api(`profiles/${profileId}/connect`, { method: "POST" });
-          setRollback({ profileId, name: profile?.name ?? profileId, expiresAt: Date.now() + 90_000 });
-          setRollbackSecs(90);
-        }
-
-        // Replace existing policy if present
-        if (existing) await api(`policies/${existing.ID}`, { method: "DELETE" });
-
-        await api("policies", {
-          method: "POST",
-          body: JSON.stringify({
-            scope: "device",
-            target: mac.toUpperCase(),
-            route_mode: "profile",
-            profile_id: profileId,
-            // Fail-open: when the tunnel is down, the device falls back to
-            // normal WAN routing instead of being blackholed.
-            fallback: "allow",
-          }),
-        });
+      const profile = profiles.find((p) => p.id === profileId);
+      if (!isUp(profileId)) {
+        await api(`profiles/${profileId}/connect`, { method: "POST" });
+        setRollback({ profileId, name: profile?.name ?? profileId, expiresAt: Date.now() + 90_000 });
+        setRollbackSecs(90);
       }
+
+      await api("policies", {
+        method: "POST",
+        body: JSON.stringify({
+          scope: "device",
+          target: mac.toUpperCase(),
+          route_mode: "profile",
+          profile_id: profileId,
+          fallback: "allow",
+        }),
+      });
 
       await loadAll();
       router.refresh();
@@ -354,6 +379,37 @@ export function VpnManager({
     const { mac, profileId } = preflightPending;
     setPreflightPending(null);
     void doAssign(mac, profileId);
+  }
+
+  // Conflict resolution: disconnect the conflicting tunnel, then proceed
+  async function resolveByDisconnect() {
+    if (!conflict) return;
+    const { mac, targetProfileId, conflictProfileId } = conflict;
+    setConflict(null);
+    await withBusy(`resolve-${mac}`, async () => {
+      await api(`profiles/${conflictProfileId}/disconnect`, { method: "POST" });
+      await loadAll();
+    });
+    void runPreflight(mac, targetProfileId);
+  }
+
+  // Conflict resolution: remove device from conflicting policy only, don't disconnect tunnel
+  async function resolveByMove() {
+    if (!conflict) return;
+    const { mac, targetProfileId, conflictPolicyId, conflictProfileId } = conflict;
+    setConflict(null);
+    await withBusy(`resolve-${mac}`, async () => {
+      await api(`policies/${conflictPolicyId}`, { method: "DELETE" });
+      // Auto-disconnect conflicting tunnel if no devices left
+      const remaining = policies.filter(
+        (p) => p.ID !== conflictPolicyId && p.Scope === "device" && p.RouteMode === "profile" && p.ProfileID === conflictProfileId,
+      );
+      if (remaining.length === 0 && isUp(conflictProfileId)) {
+        await api(`profiles/${conflictProfileId}/disconnect`, { method: "POST" });
+      }
+      await loadAll();
+    });
+    void runPreflight(mac, targetProfileId);
   }
 
   // ── tunnel management ─────────────────────────────────────────────────────
@@ -387,7 +443,6 @@ export function VpnManager({
       router.refresh();
     });
   };
-
 
   const toggleTunnel = (id: string, currentlyUp: boolean) => withBusy(id, async () => {
     if (currentlyUp) {
@@ -451,16 +506,14 @@ export function VpnManager({
                   dns: split(editForm.dns),
                   listen_port: Number(editForm.listenPort) || 0,
                   mtu: Number(editForm.mtu) || 0,
-                  peers: [
-                    {
-                      public_key: editForm.peerPublicKey.trim(),
-                      preshared_key: editForm.psk.trim(),
-                      clear_preshared_key: !editForm.hasPsk,
-                      endpoint: editForm.peerEndpoint.trim(),
-                      allowed_ips: split(editForm.allowedIPs),
-                      persistent_keepalive: Number(editForm.keepalive) || 0,
-                    },
-                  ],
+                  peers: [{
+                    public_key: editForm.peerPublicKey.trim(),
+                    preshared_key: editForm.psk.trim(),
+                    clear_preshared_key: !editForm.hasPsk,
+                    endpoint: editForm.peerEndpoint.trim(),
+                    allowed_ips: split(editForm.allowedIPs),
+                    persistent_keepalive: Number(editForm.keepalive) || 0,
+                  }],
                 },
               }),
         }),
@@ -502,47 +555,109 @@ export function VpnManager({
 
   const hasBlocker = preflightItems.some((i) => i.ok === false && i.blocking);
 
-  // Best handshake epoch across all peers for a connection
   function bestHandshake(conn: ConnectionView | undefined): number {
     if (!conn?.peer_stats?.length) return 0;
     return Math.max(...conn.peer_stats.map((s) => s.latest_handshake_epoch));
   }
 
-  async function addDeviceToTunnel(mac: string, profileId: string) {
-    await withBusy(`assign-${mac}`, async () => {
-      const profile = profiles.find((p) => p.id === profileId);
-      const conn = connections[profileId];
-      const isUp = conn?.up ?? conn?.state === "connected";
-      if (!isUp) {
-        await api(`profiles/${profileId}/connect`, { method: "POST" });
-        setRollback({ profileId, name: profile?.name ?? profileId, expiresAt: Date.now() + 90_000 });
-        setRollbackSecs(90);
+  async function removeDeviceFromTunnel(policyId: string, profileId: string) {
+    await withBusy(`policy-${policyId}`, async () => {
+      await api(`policies/${policyId}`, { method: "DELETE" });
+      const remaining = policies.filter(
+        (p) => p.ID !== policyId && p.Scope === "device" && p.RouteMode === "profile" && p.ProfileID === profileId,
+      );
+      if (remaining.length === 0 && isUp(profileId)) {
+        await api(`profiles/${profileId}/disconnect`, { method: "POST" });
       }
-      await api("policies", {
-        method: "POST",
-        body: JSON.stringify({ scope: "device", target: mac.toUpperCase(), route_mode: "profile", profile_id: profileId, fallback: "allow" }),
-      });
       await loadAll();
       router.refresh();
     });
   }
 
-  async function removeDeviceFromTunnel(policyId: string, profileId: string) {
-    await withBusy(`policy-${policyId}`, async () => {
-      await api(`policies/${policyId}`, { method: "DELETE" });
-      // Disconnect tunnel if this was the last device policy for it
-      const remaining = policies.filter(
-        (p) => p.ID !== policyId && p.Scope === "device" && p.RouteMode === "profile" && p.ProfileID === profileId,
-      );
-      if (remaining.length === 0) {
-        const conn = connections[profileId];
-        if (conn?.up ?? conn?.state === "connected") {
-          await api(`profiles/${profileId}/disconnect`, { method: "POST" });
-        }
-      }
-      await loadAll();
-      router.refresh();
-    });
+  // ── render helpers ────────────────────────────────────────────────────────
+
+  function renderTunnelRow(p: ProfileView) {
+    const conn = connections[p.id];
+    const up = isUp(p.id);
+    const hs = fmtHandshake(bestHandshake(conn));
+    const assignedPolicies = policies.filter(
+      (pol) => pol.Scope === "device" && pol.RouteMode === "profile" && pol.ProfileID === p.id,
+    );
+    const assignedMacs = new Set(assignedPolicies.map((pol) => pol.Target.toLowerCase()));
+    // Only show online devices in the add-device dropdown
+    const availableDevices = devices.filter(
+      (d) => d.online && !assignedMacs.has(d.mac.toLowerCase()),
+    );
+
+    return { conn, up, hs, assignedPolicies, availableDevices };
+  }
+
+  function DeviceChips({ assignedPolicies, profileId }: { assignedPolicies: PolicyView[]; profileId: string }) {
+    return (
+      <>
+        {assignedPolicies.map((pol) => {
+          const d = devices.find((x) => x.mac.toLowerCase() === pol.Target.toLowerCase());
+          const isBusy = busy === `policy-${pol.ID}`;
+          return (
+            <span key={pol.ID} className="inline-flex items-center gap-1 text-xs bg-indigo-500/15 text-indigo-300 rounded-full px-2.5 py-0.5">
+              {d?.hostname ?? pol.Target}
+              <button
+                onClick={() => void removeDeviceFromTunnel(pol.ID, profileId)}
+                disabled={isBusy}
+                className="hover:text-red-400 transition-colors disabled:opacity-40 ml-0.5"
+              >
+                {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <X className="w-3 h-3" />}
+              </button>
+            </span>
+          );
+        })}
+      </>
+    );
+  }
+
+  function AddDeviceSelect({ availableDevices, profileId }: { availableDevices: DeviceView[]; profileId: string }) {
+    if (availableDevices.length === 0) return null;
+    return (
+      <div className="relative">
+        <select
+          value=""
+          onChange={(e) => { if (e.target.value) void runPreflight(e.target.value, profileId); }}
+          disabled={!!busy}
+          className="text-xs appearance-none bg-transparent border border-dashed border-[var(--border)] rounded-full px-2.5 py-0.5 pr-5 text-[var(--foreground-muted)] hover:border-indigo-500 hover:text-indigo-400 focus:outline-none cursor-pointer transition-colors disabled:opacity-40"
+        >
+          <option value="">+ Add device</option>
+          {availableDevices
+            .sort((a, b) => (a.hostname ?? a.mac).localeCompare(b.hostname ?? b.mac))
+            .map((d) => (
+              <option key={d.mac} value={d.mac}>
+                {d.hostname ?? d.mac}{d.ip ? ` (${d.ip})` : ""}
+              </option>
+            ))}
+        </select>
+        <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[var(--foreground-muted)]" />
+      </div>
+    );
+  }
+
+  function ToggleBtn({ profileId, up }: { profileId: string; up: boolean }) {
+    return (
+      <button
+        onClick={() => void toggleTunnel(profileId, up)}
+        disabled={busy === profileId}
+        title={up ? "Disconnect tunnel" : "Connect tunnel"}
+        className={[
+          "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all disabled:opacity-40",
+          up
+            ? "bg-indigo-500/20 border-indigo-500/50 text-indigo-300 hover:bg-red-500/15 hover:border-red-500/40 hover:text-red-400"
+            : "bg-white/5 border-[var(--border)] text-[var(--foreground-muted)] hover:border-green-500/40 hover:text-green-400",
+        ].join(" ")}
+      >
+        {busy === profileId
+          ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          : up ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
+        <span>{busy === profileId ? (up ? "Disconnecting…" : "Connecting…") : up ? "Connected" : "Connect"}</span>
+      </button>
+    );
   }
 
   return (
@@ -553,9 +668,9 @@ export function VpnManager({
 
       {/* Rollback countdown banner */}
       {rollback && (
-        <div className="rounded-xl border border-amber-500/50 bg-amber-500/8 px-5 py-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Timer className="w-5 h-5 text-amber-400 shrink-0" />
+        <div className="rounded-xl border border-amber-500/50 bg-amber-500/8 px-4 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <Timer className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-medium text-amber-300">
                 Tunnel &ldquo;{rollback.name}&rdquo; is up — confirm to keep it
@@ -569,13 +684,13 @@ export function VpnManager({
             <button
               onClick={() => void disconnectTunnel(rollback.profileId)}
               disabled={busy === rollback.profileId}
-              className="text-xs px-3 py-1.5 rounded border border-[var(--border)] text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors disabled:opacity-50"
+              className="flex-1 sm:flex-none text-xs px-3 py-2 rounded border border-[var(--border)] text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors disabled:opacity-50"
             >
               Disconnect now
             </button>
             <button
               onClick={() => setRollback(null)}
-              className="text-xs bg-amber-500 hover:bg-amber-600 text-black font-semibold px-4 py-1.5 rounded transition-colors"
+              className="flex-1 sm:flex-none text-xs bg-amber-500 hover:bg-amber-600 text-black font-semibold px-4 py-2 rounded transition-colors"
             >
               Keep connected ✓
             </button>
@@ -595,12 +710,69 @@ export function VpnManager({
         </button>
       </div>
 
-      <Card className="p-0 overflow-x-auto">
+      {/* Mobile: card list */}
+      <div className="sm:hidden space-y-3">
+        {profiles.length === 0 && (
+          <Card className="px-4 py-10 text-center text-sm text-[var(--foreground-muted)]">
+            No tunnels yet — import a WireGuard <span className="font-mono text-xs">.conf</span> to get started.
+          </Card>
+        )}
+        {profiles.map((p) => {
+          const { conn, up, hs, assignedPolicies, availableDevices } = renderTunnelRow(p);
+          return (
+            <Card key={p.id} className="p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-medium truncate">{p.name}</div>
+                  <div className="text-[11px] text-[var(--foreground-muted)] font-mono mt-0.5 truncate">
+                    {p.interface} · {p.addresses[0]}{p.mtu ? ` · MTU ${p.mtu}` : ""}
+                  </div>
+                  {conn?.last_error && <div className="text-[11px] text-red-400 mt-0.5">{conn.last_error}</div>}
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <button onClick={() => openEdit(p)} disabled={!!busy} className="text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40">
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button onClick={() => void removeTunnel(p.id, p.name, p.interface)} disabled={!!busy} className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <Badge variant={up ? "success" : conn?.state === "error" ? "danger" : "muted"}>
+                  {up ? "up" : conn?.state === "error" ? "error" : "down"}
+                </Badge>
+                <Badge variant="accent">{p.protocol}</Badge>
+                {up && conn?.uptime_seconds ? (
+                  <Badge variant="muted"><Clock className="w-3 h-3 mr-1" />{Math.floor(conn.uptime_seconds / 60)}m</Badge>
+                ) : null}
+                {rollback?.profileId === p.id && <Badge variant="warning"><Timer className="w-3 h-3 mr-1" />{rollbackSecs}s</Badge>}
+                {up && <Badge variant={hs.variant}><Clock className="w-3 h-3 mr-1" />{hs.label}</Badge>}
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <DeviceChips assignedPolicies={assignedPolicies} profileId={p.id} />
+                <AddDeviceSelect availableDevices={availableDevices} profileId={p.id} />
+              </div>
+              <div className="flex items-center gap-2">
+                {up && assignedPolicies.length === 0 && (
+                  <button onClick={() => void disconnectTunnel(p.id)} disabled={busy === p.id} className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40">
+                    <Square className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <ToggleBtn profileId={p.id} up={up} />
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* Desktop: table */}
+      <Card className="hidden sm:block p-0 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[var(--border)]">
               {["Tunnel", "Status", "Handshake", "Devices", "Actions"].map((h) => (
-                <th key={h} className={`text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3${h === "Handshake" || h === "Devices" ? " hidden sm:table-cell" : ""}`}>{h}</th>
+                <th key={h} className="text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-4 py-3">{h}</th>
               ))}
             </tr>
           </thead>
@@ -613,25 +785,16 @@ export function VpnManager({
               </tr>
             )}
             {profiles.map((p) => {
-              const conn = connections[p.id];
-              const up = conn?.up ?? conn?.state === "connected";
-              const hs = fmtHandshake(bestHandshake(conn));
-              const assignedPolicies = policies.filter((pol) => pol.Scope === "device" && pol.RouteMode === "profile" && pol.ProfileID === p.id);
-              const assignedMacs = new Set(assignedPolicies.map((pol) => pol.Target.toLowerCase()));
-              const availableDevices = devices.filter((d) => !assignedMacs.has(d.mac.toLowerCase()));
-
+              const { conn, up, hs, assignedPolicies, availableDevices } = renderTunnelRow(p);
               return (
                 <tr key={p.id} className="hover:bg-white/[0.02] transition-colors align-top">
-                  {/* Tunnel */}
-                  <td className="px-4 py-3 max-w-[140px] sm:max-w-none">
-                    <div className="font-medium truncate sm:overflow-visible">{p.name}</div>
+                  <td className="px-4 py-3">
+                    <div className="font-medium">{p.name}</div>
                     <div className="text-[11px] text-[var(--foreground-muted)] font-mono mt-0.5">
-                      {p.interface} · {p.addresses[0]}
-                      {p.mtu ? ` · MTU ${p.mtu}` : ""}
+                      {p.interface} · {p.addresses[0]}{p.mtu ? ` · MTU ${p.mtu}` : ""}
                     </div>
                     {conn?.last_error && <div className="text-[11px] text-red-400 mt-0.5">{conn.last_error}</div>}
                   </td>
-                  {/* Status */}
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <Badge variant={up ? "success" : conn?.state === "error" ? "danger" : "muted"}>
@@ -644,75 +807,23 @@ export function VpnManager({
                       {rollback?.profileId === p.id && <Badge variant="warning"><Timer className="w-3 h-3 mr-1" />{rollbackSecs}s</Badge>}
                     </div>
                   </td>
-                  {/* Handshake */}
-                  <td className="px-4 py-3 hidden sm:table-cell">
+                  <td className="px-4 py-3">
                     <Badge variant={up ? hs.variant : "muted"}>{up ? hs.label : "—"}</Badge>
                   </td>
-                  {/* Devices */}
-                  <td className="px-4 py-3 hidden sm:table-cell">
+                  <td className="px-4 py-3">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      {assignedPolicies.map((pol) => {
-                        const d = devices.find((x) => x.mac.toLowerCase() === pol.Target.toLowerCase());
-                        const isBusy = busy === `policy-${pol.ID}`;
-                        return (
-                          <span key={pol.ID} className="flex items-center gap-1 text-xs bg-indigo-500/15 text-indigo-300 rounded-full px-2.5 py-0.5">
-                            {d?.hostname ?? pol.Target}
-                            <button
-                              onClick={() => void removeDeviceFromTunnel(pol.ID, p.id)}
-                              disabled={isBusy}
-                              className="hover:text-red-400 transition-colors disabled:opacity-40 ml-0.5"
-                            >
-                              {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <X className="w-3 h-3" />}
-                            </button>
-                          </span>
-                        );
-                      })}
-                      {availableDevices.length > 0 && (
-                        <div className="relative">
-                          <select
-                            value=""
-                            onChange={(e) => { if (e.target.value) void runPreflight(e.target.value, p.id); }}
-                            disabled={!!busy}
-                            className="text-xs appearance-none bg-transparent border border-dashed border-[var(--border)] rounded-full px-2.5 py-0.5 pr-5 text-[var(--foreground-muted)] hover:border-indigo-500 hover:text-indigo-400 focus:outline-none cursor-pointer transition-colors disabled:opacity-40"
-                          >
-                            <option value="">+ Add device</option>
-                            {availableDevices
-                              .sort((a, b) => (a.online === b.online ? 0 : a.online ? -1 : 1))
-                              .map((d) => (
-                                <option key={d.mac} value={d.mac}>
-                                  {d.hostname ?? d.mac}{d.ip ? ` (${d.ip})` : ""}{d.online ? "" : " — offline"}
-                                </option>
-                              ))}
-                          </select>
-                          <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[var(--foreground-muted)]" />
-                        </div>
-                      )}
+                      <DeviceChips assignedPolicies={assignedPolicies} profileId={p.id} />
+                      <AddDeviceSelect availableDevices={availableDevices} profileId={p.id} />
                     </div>
                   </td>
-                  {/* Actions */}
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap items-center gap-1">
                       {up && assignedPolicies.length === 0 && (
-                        <button onClick={() => void disconnectTunnel(p.id)} disabled={busy === p.id} className="flex items-center gap-1 text-xs text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40" title="No devices — disconnect to free resources">
+                        <button onClick={() => void disconnectTunnel(p.id)} disabled={busy === p.id} className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40" title="No devices — disconnect to free resources">
                           <Square className="w-3 h-3" />
                         </button>
                       )}
-                      <button
-                        onClick={() => void toggleTunnel(p.id, up)}
-                        disabled={busy === p.id}
-                        title={up ? "Disconnect tunnel" : "Connect tunnel"}
-                        className={[
-                          "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all disabled:opacity-40",
-                          up
-                            ? "bg-indigo-500/20 border-indigo-500/50 text-indigo-300 hover:bg-red-500/15 hover:border-red-500/40 hover:text-red-400"
-                            : "bg-white/5 border-[var(--border)] text-[var(--foreground-muted)] hover:border-green-500/40 hover:text-green-400",
-                        ].join(" ")}
-                      >
-                        {busy === p.id
-                          ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          : up ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
-                        <span>{busy === p.id ? (up ? "Disconnecting…" : "Connecting…") : up ? "Connected" : "Connect"}</span>
-                      </button>
+                      <ToggleBtn profileId={p.id} up={up} />
                       <button onClick={() => openEdit(p)} disabled={!!busy} className="text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40" title="Edit tunnel">
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
@@ -728,16 +839,65 @@ export function VpnManager({
         </table>
       </Card>
 
-      {/* Pre-flight modal */}
-      {preflightPending && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-semibold">Pre-connect check</h3>
-              <button onClick={() => setPreflightPending(null)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]">
-                <X className="w-4 h-4" />
-              </button>
+      {/* ── Conflict warning modal ────────────────────────────────────────────── */}
+      {conflict && (
+        <Modal onClose={() => setConflict(null)}>
+          <div className="flex items-center justify-between px-5 pt-5 pb-3">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0" />
+              <h3 className="text-base font-semibold">Device conflict</h3>
             </div>
+            <button onClick={() => setConflict(null)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="px-5 pb-2 overflow-y-auto">
+            <p className="text-sm text-[var(--foreground-muted)] mb-4">
+              <span className="font-semibold text-[var(--foreground)]">{conflict.deviceName}</span> is already actively routed through{" "}
+              <span className="font-semibold text-amber-300">{conflict.conflictProfileName}</span>, which is currently connected.
+              A device can only be active on one tunnel at a time.
+            </p>
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-xs text-amber-300 mb-4">
+              You must resolve this before adding the device to this tunnel.
+            </div>
+          </div>
+          <div className="px-5 pb-5 flex flex-col gap-2">
+            <button
+              onClick={() => void resolveByMove()}
+              disabled={!!busy}
+              className="w-full text-sm bg-indigo-500 hover:bg-indigo-600 text-white font-medium px-4 py-2.5 rounded-lg disabled:opacity-50 transition-colors"
+            >
+              Move device here
+              <span className="block text-xs font-normal opacity-70 mt-0.5">Remove from {conflict.conflictProfileName}, add here</span>
+            </button>
+            <button
+              onClick={() => void resolveByDisconnect()}
+              disabled={!!busy}
+              className="w-full text-sm border border-[var(--border)] text-[var(--foreground-muted)] hover:text-[var(--foreground)] px-4 py-2.5 rounded-lg disabled:opacity-50 transition-colors"
+            >
+              Disconnect {conflict.conflictProfileName} first
+              <span className="block text-xs font-normal opacity-70 mt-0.5">Then connect this tunnel with the device</span>
+            </button>
+            <button
+              onClick={() => setConflict(null)}
+              className="w-full text-sm text-[var(--foreground-muted)] hover:text-[var(--foreground)] px-4 py-2 rounded-lg transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* ── Pre-flight modal ──────────────────────────────────────────────────── */}
+      {preflightPending && (
+        <Modal onClose={() => setPreflightPending(null)}>
+          <div className="flex items-center justify-between px-5 pt-5 pb-3">
+            <h3 className="text-base font-semibold">Pre-connect check</h3>
+            <button onClick={() => setPreflightPending(null)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="px-5 pb-2 overflow-y-auto flex-1">
             <p className="text-xs text-[var(--foreground-muted)] mb-4">
               Verifying network state before bringing up{" "}
               <span className="font-semibold text-[var(--foreground)]">
@@ -764,189 +924,148 @@ export function VpnManager({
                 Some checks have warnings. You can still proceed.
               </div>
             )}
-            <div className="flex items-center justify-end gap-2">
-              <button onClick={() => setPreflightPending(null)} className="text-sm px-3 py-1.5 rounded text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors">Cancel</button>
-              <button onClick={confirmPreflight} disabled={!preflightDone || hasBlocker} className="text-sm bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-1.5 rounded disabled:opacity-50 transition-colors">
-                {!preflightDone ? "Checking…" : "Apply →"}
-              </button>
-            </div>
           </div>
-        </div>
+          <div className="px-5 pb-5 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+            <button onClick={() => setPreflightPending(null)} className="text-sm px-4 py-2.5 rounded-lg border border-[var(--border)] text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors">
+              Cancel
+            </button>
+            <button onClick={confirmPreflight} disabled={!preflightDone || hasBlocker} className="text-sm bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-2.5 rounded-lg disabled:opacity-50 transition-colors">
+              {!preflightDone ? "Checking…" : "Apply →"}
+            </button>
+          </div>
+        </Modal>
       )}
 
-      {/* Import tunnel modal */}
+      {/* ── Import tunnel modal ───────────────────────────────────────────────── */}
       {showImport && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-          onClick={(e) => e.target === e.currentTarget && setShowImport(false)}
+        <ModalWide
+          onClose={() => setShowImport(false)}
         >
+          <div className="flex items-center justify-between px-5 pt-5 pb-3 shrink-0">
+            <h3 className="text-base font-semibold">Import WireGuard tunnel</h3>
+            <button onClick={() => setShowImport(false)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
           <div
-            className="w-full max-w-2xl bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl p-6"
+            className="px-5 overflow-y-auto flex-1 space-y-3"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => { e.preventDefault(); void handleImportFile(e.dataTransfer.files?.[0]); }}
           >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-semibold">Import WireGuard tunnel</h3>
-              <button onClick={() => setShowImport(false)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]"><X className="w-4 h-4" /></button>
+            <div>
+              <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider block mb-1">Provider</label>
+              <div className="relative">
+                <select value={importForm.provider} onChange={(e) => setImportForm((f) => ({ ...f, provider: e.target.value }))} className={selectBase}>
+                  {readyProviders.length === 0 && <option value="">no tunnel-ready provider</option>}
+                  {readyProviders.map((p) => <option key={p.id} value={p.label}>{p.label}</option>)}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--foreground-muted)]" />
+              </div>
             </div>
-
-            <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Provider</label>
-            <div className="relative mb-4">
-              <select
-                value={importForm.provider}
-                onChange={(e) => setImportForm((f) => ({ ...f, provider: e.target.value }))}
-                className={selectBase}
-              >
-                {readyProviders.length === 0 && <option value="">no tunnel-ready provider</option>}
-                {readyProviders.map((p) => <option key={p.id} value={p.label}>{p.label}</option>)}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-[1.375rem] top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--foreground-muted)]" />
+            <div>
+              <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider block mb-1">Tunnel name</label>
+              <input
+                value={importForm.name}
+                onChange={(e) => setImportForm((f) => ({ ...f, name: e.target.value }))}
+                placeholder="proton-switzerland"
+                className={inputCls}
+              />
+              <p className="text-[11px] text-[var(--foreground-muted)] mt-1">Prefilled from the file name — edit to change the label.</p>
             </div>
-
-            <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Tunnel name</label>
-            <input
-              value={importForm.name}
-              onChange={(e) => setImportForm((f) => ({ ...f, name: e.target.value }))}
-              placeholder="proton-switzerland"
-              className="w-full mb-1 bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-sm focus:outline-none focus:border-indigo-500"
-            />
-            <p className="text-[11px] text-[var(--foreground-muted)] mb-4">Prefilled from the file name — edit to change the label.</p>
-
-            <div className="flex items-center justify-between gap-2 mb-1">
-              <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">WireGuard config (.conf)</label>
-              <label
-                className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 cursor-pointer transition-colors"
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => { e.preventDefault(); void handleImportFile(e.dataTransfer.files?.[0]); }}
-              >
-                <Upload className="w-3.5 h-3.5" />
-                {uploading ? "reading…" : "upload .conf"}
-                <input type="file" accept=".conf,.txt,text/plain" className="hidden" onChange={(e) => void handleImportFile(e.target.files?.[0])} />
-              </label>
-            </div>
-            <textarea
-              value={importForm.config}
-              onChange={(e) => setImportForm((f) => ({ ...f, config: e.target.value }))}
-              rows={12}
-              spellCheck={false}
-              placeholder={"[Interface]\nPrivateKey = ...\nAddress = 10.2.0.2/32\n\n[Peer]\nPublicKey = ...\nEndpoint = host:51820\nAllowedIPs = 0.0.0.0/0"}
-              className="w-full mt-1 bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-2 text-xs font-mono focus:outline-none focus:border-indigo-500"
-            />
-            <p className="text-[11px] text-[var(--foreground-muted)] mt-2">Keys are encrypted at rest on the router and never returned by the API.</p>
-
-            <div className="flex items-center justify-end gap-2 mt-5">
-              <button onClick={() => setShowImport(false)} className="text-sm px-3 py-1.5 rounded text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors">Cancel</button>
-              <button onClick={() => void importTunnel()} disabled={busy === "import"} className="text-sm bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-1.5 rounded disabled:opacity-50 transition-colors">
-                {busy === "import" ? "Importing…" : "Import"}
-              </button>
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">WireGuard config (.conf)</label>
+                <label className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 cursor-pointer transition-colors shrink-0">
+                  <Upload className="w-3.5 h-3.5" />
+                  {uploading ? "reading…" : "upload .conf"}
+                  <input type="file" accept=".conf,.txt,text/plain" className="hidden" onChange={(e) => void handleImportFile(e.target.files?.[0])} />
+                </label>
+              </div>
+              <textarea
+                value={importForm.config}
+                onChange={(e) => setImportForm((f) => ({ ...f, config: e.target.value }))}
+                rows={8}
+                spellCheck={false}
+                placeholder={"[Interface]\nPrivateKey = ...\nAddress = 10.2.0.2/32\n\n[Peer]\nPublicKey = ...\nEndpoint = host:51820\nAllowedIPs = 0.0.0.0/0"}
+                className={inputMonoCls + " resize-none"}
+              />
+              <p className="text-[11px] text-[var(--foreground-muted)] mt-1">Keys are encrypted at rest and never returned by the API.</p>
             </div>
           </div>
-        </div>
+          <div className="px-5 py-4 shrink-0 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t border-[var(--border)]">
+            <button onClick={() => setShowImport(false)} className="text-sm px-4 py-2.5 rounded-lg border border-[var(--border)] text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors">
+              Cancel
+            </button>
+            <button onClick={() => void importTunnel()} disabled={busy === "import"} className="text-sm bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-2.5 rounded-lg disabled:opacity-50 transition-colors">
+              {busy === "import" ? "Importing…" : "Import"}
+            </button>
+          </div>
+        </ModalWide>
       )}
 
-      {/* Edit tunnel modal */}
+      {/* ── Edit tunnel modal ─────────────────────────────────────────────────── */}
       {editProfile && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-          onClick={(e) => e.target === e.currentTarget && setEditProfile(null)}
-        >
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-semibold">Edit tunnel</h3>
-              <button onClick={() => setEditProfile(null)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]"><X className="w-4 h-4" /></button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+        <ModalWide onClose={() => setEditProfile(null)}>
+          <div className="flex items-center justify-between px-5 pt-5 pb-3 shrink-0">
+            <h3 className="text-base font-semibold">Edit tunnel</h3>
+            <button onClick={() => setEditProfile(null)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="px-5 overflow-y-auto flex-1 space-y-3 pb-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Provider</label>
+                <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider block mb-1">Provider</label>
                 <div className="relative">
-                  <select
-                    value={editForm.provider}
-                    onChange={(e) => setEditForm((f) => ({ ...f, provider: e.target.value }))}
-                    className={selectBase}
-                  >
+                  <select value={editForm.provider} onChange={(e) => setEditForm((f) => ({ ...f, provider: e.target.value }))} className={selectBase}>
                     {readyProviders.length === 0 && <option value="">no tunnel-ready provider</option>}
                     {readyProviders.map((p) => <option key={p.id} value={p.label}>{p.label}</option>)}
                     {editForm.provider && !readyProviders.find((p) => p.label === editForm.provider) && (
                       <option value={editForm.provider}>{editForm.provider}</option>
                     )}
                   </select>
-                  <ChevronDown className="pointer-events-none absolute right-[1.375rem] top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--foreground-muted)]" />
+                  <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--foreground-muted)]" />
                 </div>
               </div>
               <div>
-                <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Tunnel name</label>
-                <input
-                  value={editForm.name}
-                  onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
-                  className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-sm focus:outline-none focus:border-indigo-500"
-                />
+                <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider block mb-1">Tunnel name</label>
+                <input value={editForm.name} onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))} className={inputCls} />
               </div>
             </div>
 
-            {/* Interface */}
-            <div className="rounded-xl border border-[var(--border)] p-3 mb-3 space-y-3">
+            {/* Interface section */}
+            <div className="rounded-xl border border-[var(--border)] p-3 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-indigo-400">Interface</p>
               <div>
                 <label className="text-xs text-[var(--foreground-muted)] block mb-1">Public key</label>
-                <input
-                  readOnly
-                  value={editProfile.public_key ?? ""}
-                  className="w-full bg-white/5 border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono text-[var(--foreground-muted)] cursor-default focus:outline-none"
-                />
+                <input readOnly value={editProfile.public_key ?? ""} className="w-full bg-white/5 border border-[var(--border)] rounded px-2.5 py-2 text-xs font-mono text-[var(--foreground-muted)] cursor-default focus:outline-none" />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs text-[var(--foreground-muted)] block mb-1">Addresses</label>
-                  <input
-                    value={editForm.addresses}
-                    onChange={(e) => setEditForm((f) => ({ ...f, addresses: e.target.value }))}
-                    placeholder="10.2.0.2/32, fd00::2/128"
-                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
-                  />
+                  <input value={editForm.addresses} onChange={(e) => setEditForm((f) => ({ ...f, addresses: e.target.value }))} placeholder="10.2.0.2/32" className={inputMonoCls} />
                 </div>
                 <div>
                   <label className="text-xs text-[var(--foreground-muted)] block mb-1">Listen port</label>
-                  <input
-                    type="number"
-                    value={editForm.listenPort}
-                    onChange={(e) => setEditForm((f) => ({ ...f, listenPort: e.target.value }))}
-                    placeholder="51820"
-                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
-                  />
+                  <input type="number" value={editForm.listenPort} onChange={(e) => setEditForm((f) => ({ ...f, listenPort: e.target.value }))} placeholder="51820" className={inputMonoCls} />
                 </div>
                 <div>
                   <label className="text-xs text-[var(--foreground-muted)] block mb-1">DNS</label>
-                  <input
-                    value={editForm.dns}
-                    onChange={(e) => setEditForm((f) => ({ ...f, dns: e.target.value }))}
-                    placeholder="1.1.1.1"
-                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
-                  />
+                  <input value={editForm.dns} onChange={(e) => setEditForm((f) => ({ ...f, dns: e.target.value }))} placeholder="1.1.1.1" className={inputMonoCls} />
                 </div>
                 <div>
                   <label className="text-xs text-[var(--foreground-muted)] block mb-1">MTU</label>
-                  <input
-                    type="number"
-                    value={editForm.mtu}
-                    onChange={(e) => setEditForm((f) => ({ ...f, mtu: e.target.value }))}
-                    placeholder="1420"
-                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
-                  />
+                  <input type="number" value={editForm.mtu} onChange={(e) => setEditForm((f) => ({ ...f, mtu: e.target.value }))} placeholder="1420" className={inputMonoCls} />
                 </div>
               </div>
             </div>
 
-            {/* Peer */}
-            <div className="rounded-xl border border-[var(--border)] p-3 mb-3 space-y-3">
+            {/* Peer section */}
+            <div className="rounded-xl border border-[var(--border)] p-3 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-indigo-400">Peer</p>
               <div>
                 <label className="text-xs text-[var(--foreground-muted)] block mb-1">Public key</label>
-                <input
-                  value={editForm.peerPublicKey}
-                  onChange={(e) => setEditForm((f) => ({ ...f, peerPublicKey: e.target.value }))}
-                  className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
-                />
+                <input value={editForm.peerPublicKey} onChange={(e) => setEditForm((f) => ({ ...f, peerPublicKey: e.target.value }))} className={inputMonoCls} />
               </div>
               <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
                 <input
@@ -965,79 +1084,57 @@ export function VpnManager({
                   <label className="text-xs text-[var(--foreground-muted)] block mb-1">
                     Preshared key {editProfile.peers?.[0]?.has_preshared_key ? "(leave blank to keep current)" : ""}
                   </label>
-                  <input
-                    type="password"
-                    value={editForm.psk}
-                    onChange={(e) => setEditForm((f) => ({ ...f, psk: e.target.value }))}
-                    placeholder="••••••••"
-                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
-                  />
+                  <input type="password" value={editForm.psk} onChange={(e) => setEditForm((f) => ({ ...f, psk: e.target.value }))} placeholder="••••••••" className={inputMonoCls} />
                 </div>
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs text-[var(--foreground-muted)] block mb-1">Endpoint</label>
-                  <input
-                    value={editForm.peerEndpoint}
-                    onChange={(e) => setEditForm((f) => ({ ...f, peerEndpoint: e.target.value }))}
-                    placeholder="vpn.example.com:51820"
-                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
-                  />
+                  <input value={editForm.peerEndpoint} onChange={(e) => setEditForm((f) => ({ ...f, peerEndpoint: e.target.value }))} placeholder="vpn.example.com:51820" className={inputMonoCls} />
                 </div>
                 <div>
                   <label className="text-xs text-[var(--foreground-muted)] block mb-1">Persistent keepalive</label>
-                  <input
-                    type="number"
-                    value={editForm.keepalive}
-                    onChange={(e) => setEditForm((f) => ({ ...f, keepalive: e.target.value }))}
-                    placeholder="25"
-                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
-                  />
+                  <input type="number" value={editForm.keepalive} onChange={(e) => setEditForm((f) => ({ ...f, keepalive: e.target.value }))} placeholder="25" className={inputMonoCls} />
                 </div>
               </div>
               <div>
                 <label className="text-xs text-[var(--foreground-muted)] block mb-1">Allowed IPs</label>
-                <input
-                  value={editForm.allowedIPs}
-                  onChange={(e) => setEditForm((f) => ({ ...f, allowedIPs: e.target.value }))}
-                  placeholder="0.0.0.0/0, ::/0"
-                  className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
-                />
-                <p className="text-[10px] text-[var(--foreground-muted)] mt-1">
-                  Networks routed through this tunnel. Device assignment (scope) is set in Step 2 before the tunnel can be enabled.
-                </p>
+                <input value={editForm.allowedIPs} onChange={(e) => setEditForm((f) => ({ ...f, allowedIPs: e.target.value }))} placeholder="0.0.0.0/0, ::/0" className={inputMonoCls} />
               </div>
             </div>
 
-            <details className="mb-2">
+            <details className="pb-1">
               <summary className="text-xs text-[var(--foreground-muted)] cursor-pointer hover:text-[var(--foreground)]">Advanced: replace full config</summary>
-              <div className="flex items-center justify-between gap-2 mt-2 mb-1">
-                <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">WireGuard config (.conf)</label>
-                <label className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 cursor-pointer transition-colors">
-                  <Upload className="w-3.5 h-3.5" />
-                  {editUploading ? "reading…" : "upload new .conf"}
-                  <input type="file" accept=".conf,.txt,text/plain" className="hidden" onChange={(e) => void handleEditFile(e.target.files?.[0])} />
-                </label>
+              <div className="mt-2 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">WireGuard config (.conf)</label>
+                  <label className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 cursor-pointer transition-colors shrink-0">
+                    <Upload className="w-3.5 h-3.5" />
+                    {editUploading ? "reading…" : "upload new .conf"}
+                    <input type="file" accept=".conf,.txt,text/plain" className="hidden" onChange={(e) => void handleEditFile(e.target.files?.[0])} />
+                  </label>
+                </div>
+                <textarea
+                  value={editForm.config}
+                  onChange={(e) => setEditForm((f) => ({ ...f, config: e.target.value }))}
+                  rows={6}
+                  spellCheck={false}
+                  placeholder={"Leave empty to use the fields above.\n\n[Interface]\nPrivateKey = ...\n\n[Peer]\nPublicKey = ..."}
+                  className={inputMonoCls + " resize-none"}
+                />
+                <p className="text-[11px] text-[var(--foreground-muted)]">If filled, this replaces the structured fields above.</p>
               </div>
-              <textarea
-                value={editForm.config}
-                onChange={(e) => setEditForm((f) => ({ ...f, config: e.target.value }))}
-                rows={8}
-                spellCheck={false}
-                placeholder={"Leave empty to use the fields above.\n\n[Interface]\nPrivateKey = ...\n\n[Peer]\nPublicKey = ..."}
-                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-2 text-xs font-mono focus:outline-none focus:border-indigo-500"
-              />
-              <p className="text-[11px] text-[var(--foreground-muted)] mt-1">If filled, this replaces the structured fields above.</p>
             </details>
-
-            <div className="flex items-center justify-end gap-2 mt-4">
-              <button onClick={() => setEditProfile(null)} className="text-sm px-3 py-1.5 rounded text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors">Cancel</button>
-              <button onClick={() => void updateProfile()} disabled={busy === "edit"} className="text-sm bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-1.5 rounded disabled:opacity-50 transition-colors">
-                {busy === "edit" ? "Saving…" : "Save changes"}
-              </button>
-            </div>
           </div>
-        </div>
+          <div className="px-5 py-4 shrink-0 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t border-[var(--border)]">
+            <button onClick={() => setEditProfile(null)} className="text-sm px-4 py-2.5 rounded-lg border border-[var(--border)] text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors">
+              Cancel
+            </button>
+            <button onClick={() => void updateProfile()} disabled={busy === "edit"} className="text-sm bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-2.5 rounded-lg disabled:opacity-50 transition-colors">
+              {busy === "edit" ? "Saving…" : "Save changes"}
+            </button>
+          </div>
+        </ModalWide>
       )}
     </div>
   );
