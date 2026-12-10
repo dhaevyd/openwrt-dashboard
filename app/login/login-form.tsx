@@ -3,9 +3,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Router, LogIn, AlertCircle } from "lucide-react";
 
-export function LoginForm({ next }: { next: string }) {
+export function LoginForm({ next, routerName }: { next: string; routerName: string }) {
   const router = useRouter();
-  const [username, setUsername] = useState("admin");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -37,11 +37,11 @@ export function LoginForm({ next }: { next: string }) {
   return (
     <form onSubmit={submit} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-4">
       <div className="flex items-center gap-2.5">
-        <div className="w-9 h-9 rounded-lg bg-indigo-500/20 flex items-center justify-center">
+        <div className="w-9 h-9 rounded-lg bg-indigo-500/20 flex items-center justify-center shrink-0">
           <Router className="w-4 h-4 text-indigo-400" />
         </div>
-        <div>
-          <h1 className="text-base font-semibold">d4rknetwork</h1>
+        <div className="min-w-0">
+          <h1 className="text-base font-semibold truncate">{routerName}</h1>
           <p className="text-xs text-[var(--foreground-muted)]">Sign in to the dashboard</p>
         </div>
       </div>
@@ -52,6 +52,7 @@ export function LoginForm({ next }: { next: string }) {
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           autoComplete="username"
+          placeholder="Username"
           className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-sm focus:outline-none focus:border-indigo-500/60"
         />
       </div>
@@ -77,7 +78,7 @@ export function LoginForm({ next }: { next: string }) {
 
       <button
         type="submit"
-        disabled={busy || !password}
+        disabled={busy || !username.trim() || !password}
         className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-600 disabled:opacity-50 text-white text-sm font-medium transition-colors"
       >
         <LogIn className="w-4 h-4" />
