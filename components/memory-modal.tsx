@@ -67,7 +67,7 @@ export function MemoryModal({ open, onClose }: { open: boolean; onClose: () => v
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] shrink-0">
           <div className="flex items-center gap-2">
-            <MemoryStick className="w-4 h-4 text-indigo-400" />
+            <MemoryStick className="w-4 h-4 text-blue-400" />
             <h2 className="text-sm font-semibold">Memory Usage</h2>
           </div>
           <div className="flex items-center gap-1">
@@ -108,7 +108,7 @@ export function MemoryModal({ open, onClose }: { open: boolean; onClose: () => v
             </div>
             <div className="h-2 rounded-full bg-white/10 overflow-hidden">
               <div
-                className={`h-full rounded-full transition-all ${usedPct > 80 ? "bg-red-500" : usedPct > 60 ? "bg-amber-500" : "bg-indigo-500"}`}
+                className={`h-full rounded-full transition-all ${usedPct > 80 ? "bg-red-500" : usedPct > 60 ? "bg-amber-500" : "bg-blue-500"}`}
                 style={{ width: `${Math.min(usedPct, 100)}%` }}
               />
             </div>
@@ -146,7 +146,7 @@ export function MemoryModal({ open, onClose }: { open: boolean; onClose: () => v
                 {data?.processes.map((p, i) => (
                   <div key={`${p.pid ?? i}`} className="flex items-center gap-3 px-3 py-2.5 hover:bg-white/[0.02]">
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs font-mono text-indigo-300 truncate">{p.command || "—"}</div>
+                      <div className="text-xs font-mono text-blue-300 truncate">{p.command || "—"}</div>
                       <div className="text-[10px] text-[var(--foreground-muted)] mt-0.5">{p.user || "—"}</div>
                     </div>
                     <div className="text-right shrink-0">

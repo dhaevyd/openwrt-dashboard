@@ -6,7 +6,7 @@ export function StatRow({
   hint,
   value,
   barPct,
-  barColor = "bg-indigo-500",
+  barColor = "bg-blue-500",
   href,
   onClick,
   expanded,
@@ -24,7 +24,7 @@ export function StatRow({
   const body = (
     <div className="flex items-center justify-between gap-4 py-2.5 w-full text-left">
       <div className="flex items-center gap-2.5 min-w-0">
-        <span className={`shrink-0 text-[var(--foreground-muted)] ${expanded ? "text-indigo-400" : ""}`}>{icon}</span>
+        <span className={`shrink-0 text-[var(--foreground-muted)] ${expanded ? "text-blue-400" : ""}`}>{icon}</span>
         <div className="min-w-0">
           <div className="text-sm truncate">{label}</div>
           {hint ? (

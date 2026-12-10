@@ -47,8 +47,8 @@ export function PasswordPromptProvider({ children }: { children: React.ReactNode
           >
             <div className="flex items-start justify-between gap-3 mb-4">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center">
-                  <KeyRound className="w-4 h-4 text-indigo-400" />
+                <div className="w-8 h-8 rounded-lg bg-blue-500/15 border border-blue-500/30 flex items-center justify-center">
+                  <KeyRound className="w-4 h-4 text-blue-400" />
                 </div>
                 <h3 className="text-sm font-semibold">{pending.title}</h3>
               </div>
@@ -69,7 +69,7 @@ export function PasswordPromptProvider({ children }: { children: React.ReactNode
               onChange={(e) => setValue(e.target.value)}
               autoComplete="current-password"
               placeholder="••••••••"
-              className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-sm focus:outline-none focus:border-indigo-500/60"
+              className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-sm focus:outline-none focus:border-blue-500/60"
             />
 
             <div className="flex items-center justify-end gap-2 mt-4">
@@ -83,7 +83,7 @@ export function PasswordPromptProvider({ children }: { children: React.ReactNode
               <button
                 type="submit"
                 disabled={!value.trim()}
-                className="text-sm bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-1.5 rounded disabled:opacity-50 transition-colors"
+                className="text-sm bg-blue-500 hover:bg-blue-600 text-white px-4 py-1.5 rounded disabled:opacity-50 transition-colors"
               >
                 {pending.confirmLabel ?? "Confirm"}
               </button>

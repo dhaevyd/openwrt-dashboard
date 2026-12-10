@@ -29,7 +29,7 @@ export function AdGuardHistoryCard({ queries, blocked }: { queries: number[]; bl
               onClick={() => setDays(r.days)}
               className={`px-2 py-1 rounded-md text-xs font-medium transition-colors ${
                 days === r.days
-                  ? "bg-indigo-500/15 text-indigo-400"
+                  ? "bg-blue-500/15 text-blue-400"
                   : "text-[var(--foreground-muted)] hover:text-[var(--foreground)]"
               }`}
             >

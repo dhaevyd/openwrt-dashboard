@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { clsx } from "clsx";
 import {
   LayoutDashboard, Users, Network, Shield, ShieldAlert, Wifi,
-  Settings, Activity, Stethoscope, Sun, Moon, Menu, X,
+  Settings, Activity, TerminalSquare, Sun, Moon, Menu, X,
   HardDrive, Container, Lock, LogOut,
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
@@ -40,7 +40,7 @@ const navGroups = [
     label: "SYSTEM",
     items: [
       { href: "/logs", label: "Activity", icon: Activity },
-      { href: "/diagnostics", label: "Diagnostics", icon: Stethoscope },
+      { href: "/diagnostics", label: "Diagnostics", icon: TerminalSquare },
       { href: "/settings", label: "Settings", icon: Settings },
     ],
   },
@@ -109,7 +109,7 @@ export function Sidebar({
                   className={clsx(
                     "flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors",
                     active
-                      ? "bg-indigo-500/15 text-[var(--nav-active-text)] font-medium"
+                      ? "bg-blue-500/15 text-[var(--nav-active-text)] font-medium"
                       : "text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)]"
                   )}
                 >

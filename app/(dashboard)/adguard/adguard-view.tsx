@@ -100,8 +100,8 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
     (e.client_info?.name ?? "").includes(search)
   );
 
-  const inputCls = "text-xs bg-[var(--surface-2,var(--surface))] border border-[var(--border)] rounded-lg px-3 py-2 text-[var(--foreground)] placeholder:text-[var(--foreground-muted)] focus:outline-none focus:border-indigo-500/50 w-full";
-  const btnCls = "px-3 py-2 rounded-lg text-xs font-medium bg-indigo-500/15 text-indigo-400 hover:bg-indigo-500/25 transition-colors disabled:opacity-50";
+  const inputCls = "text-xs bg-[var(--surface-2,var(--surface))] border border-[var(--border)] rounded-lg px-3 py-2 text-[var(--foreground)] placeholder:text-[var(--foreground-muted)] focus:outline-none focus:border-blue-500/50 w-full";
+  const btnCls = "px-3 py-2 rounded-lg text-xs font-medium bg-blue-500/15 text-blue-400 hover:bg-blue-500/25 transition-colors disabled:opacity-50";
 
   return (
     <div className="space-y-5">
@@ -113,7 +113,7 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
             onClick={() => setTab(t)}
             className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
               tab === t
-                ? "bg-indigo-500/15 text-indigo-400"
+                ? "bg-blue-500/15 text-blue-400"
                 : "text-[var(--foreground-muted)] hover:text-[var(--foreground)]"
             }`}
           >
@@ -130,7 +130,7 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
               { label: "Total Queries", value: stats.num_dns_queries?.toLocaleString(), color: "text-green-400" },
               { label: "Blocked", value: `${stats.num_blocked_filtering?.toLocaleString()} (${blockedPct}%)`, color: "text-red-400" },
               { label: "Safe Browsing", value: stats.num_replaced_safebrowsing?.toLocaleString(), color: "text-amber-400" },
-              { label: "Avg Response", value: `${stats.avg_processing_time?.toFixed(1) ?? "—"} ms`, color: "text-indigo-400" },
+              { label: "Avg Response", value: `${stats.avg_processing_time?.toFixed(1) ?? "—"} ms`, color: "text-blue-400" },
             ].map(({ label, value, color }) => (
               <Card key={label}>
                 <p className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider mb-1">{label}</p>
@@ -173,7 +173,7 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
                 {topClients.length === 0 && <p className="text-sm text-[var(--foreground-muted)]">No data</p>}
                 {topClients.map(([client, count]) => (
                   <div key={client} className="flex items-center justify-between gap-4">
-                    <span className="text-xs font-mono truncate text-indigo-300">{client}</span>
+                    <span className="text-xs font-mono truncate text-blue-300">{client}</span>
                     <span className="text-xs text-[var(--foreground-muted)] shrink-0">{count.toLocaleString()}</span>
                   </div>
                 ))}
@@ -195,7 +195,9 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
               onChange={e => setSearch(e.target.value)}
             />
           </div>
-          <Card className="p-0 overflow-x-auto">
+
+          {/* Desktop table */}
+          <Card className="p-0 overflow-x-auto hidden sm:block">
             <table className="w-full table-fixed text-sm">
               <thead>
                 <tr className="border-b border-[var(--border)]">
@@ -214,10 +216,10 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
                     <tr key={i} className="hover:bg-white/[0.02] transition-colors">
                       <td className="px-4 py-2.5 text-xs text-[var(--foreground-muted)] font-mono whitespace-nowrap">{t.toLocaleTimeString()}</td>
                       <td className="px-4 py-2.5 text-xs font-mono truncate max-w-[200px]">
-                        <span className={blocked ? "text-red-400" : rewrite ? "text-indigo-300" : ""}>{e.question?.name}</span>
+                        <span className={blocked ? "text-red-400" : rewrite ? "text-blue-300" : ""}>{e.question?.name}</span>
                       </td>
                       <td className="px-4 py-2.5"><Badge variant="muted">{e.question?.type}</Badge></td>
-                      <td className="px-4 py-2.5 text-xs text-indigo-300 truncate">{clientLabel}</td>
+                      <td className="px-4 py-2.5 text-xs text-blue-300 truncate">{clientLabel}</td>
                       <td className="px-4 py-2.5">
                         <Badge variant={blocked ? "danger" : rewrite ? "accent" : "success"}>
                           {blocked ? "Blocked" : rewrite ? "Rewrite" : "Allowed"}
@@ -235,13 +237,42 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
               </tbody>
             </table>
           </Card>
+
+          {/* Mobile cards */}
+          <div className="sm:hidden space-y-2">
+            {filteredLog.slice(0, 100).map((e, i) => {
+              const blocked = e.reason?.toLowerCase().includes("filter") || e.reason?.toLowerCase().includes("block");
+              const rewrite = e.reason?.toLowerCase().includes("rewrite");
+              const clientLabel = e.client_info?.name || e.client;
+              return (
+                <Card key={i}>
+                  <div className="flex items-start justify-between gap-2 mb-1.5">
+                    <span className={`text-xs font-mono truncate ${blocked ? "text-red-400" : rewrite ? "text-blue-300" : "text-[var(--foreground)]"}`}>
+                      {e.question?.name}
+                    </span>
+                    <Badge variant={blocked ? "danger" : rewrite ? "accent" : "success"} className="shrink-0">
+                      {blocked ? "Blocked" : rewrite ? "Rewrite" : "Allowed"}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-[var(--foreground-muted)]">
+                    <span className="text-blue-300">{clientLabel}</span>
+                    <span className="font-mono">{new Date(e.time).toLocaleTimeString()} · {parseFloat(e.elapsedMs ?? "0").toFixed(1)}ms</span>
+                  </div>
+                </Card>
+              );
+            })}
+            {filteredLog.length === 0 && (
+              <p className="text-center text-sm text-[var(--foreground-muted)] py-6">No entries</p>
+            )}
+          </div>
         </div>
       )}
 
       {/* DNS Rewrites */}
       {tab === "DNS Rewrites" && (
         <div className="space-y-4">
-          <Card className="p-0 overflow-x-auto">
+          {/* Desktop table */}
+          <Card className="p-0 overflow-x-auto hidden sm:block">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-[var(--border)]">
@@ -253,14 +284,11 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
               <tbody className="divide-y divide-[var(--border)]">
                 {rewrites.map(r => (
                   <tr key={r.domain + r.answer} className="hover:bg-white/[0.02]">
-                    <td className="px-5 py-3 text-xs font-mono text-indigo-300">{r.domain}</td>
+                    <td className="px-5 py-3 text-xs font-mono text-blue-300">{r.domain}</td>
                     <td className="px-5 py-3 text-xs font-mono text-[var(--foreground-muted)]">{r.answer}</td>
                     <td className="px-5 py-3">
-                      <button
-                        disabled={deleting === r.domain}
-                        onClick={() => deleteRewrite(r)}
-                        className="p-1.5 rounded text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50"
-                      >
+                      <button disabled={deleting === r.domain} onClick={() => deleteRewrite(r)}
+                        className="p-1.5 rounded text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50">
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </td>
@@ -272,6 +300,28 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
               </tbody>
             </table>
           </Card>
+
+          {/* Mobile cards */}
+          <div className="sm:hidden space-y-2">
+            {rewrites.map(r => (
+              <Card key={r.domain + r.answer}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-mono text-blue-300 truncate">{r.domain}</p>
+                    <p className="text-[10px] font-mono text-[var(--foreground-muted)] truncate mt-0.5">{r.answer}</p>
+                  </div>
+                  <button disabled={deleting === r.domain} onClick={() => deleteRewrite(r)}
+                    className="p-1.5 rounded text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50 shrink-0">
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </Card>
+            ))}
+            {rewrites.length === 0 && (
+              <p className="text-center text-sm text-[var(--foreground-muted)] py-6">No rewrites</p>
+            )}
+          </div>
+
           <Card>
             <p className="text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider mb-3">Add Rewrite</p>
             <div className="flex gap-2 flex-wrap">
@@ -288,12 +338,13 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
       {/* Blocklists */}
       {tab === "Blocklists" && (
         <div className="space-y-4">
-          <Card className="p-0 overflow-x-auto">
+          {/* Desktop table */}
+          <Card className="p-0 overflow-x-auto hidden sm:block">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-[var(--border)]">
                   <th className="text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-5 py-3">Name</th>
-                  <th className="text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-5 py-3 hidden sm:table-cell">Rules</th>
+                  <th className="text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-5 py-3">Rules</th>
                   <th className="text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-5 py-3 hidden md:table-cell">Updated</th>
                   <th className="text-left text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider px-5 py-3">Status</th>
                 </tr>
@@ -305,18 +356,13 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
                       <p className="text-xs font-medium truncate max-w-[200px]">{f.name}</p>
                       <p className="text-[10px] text-[var(--foreground-muted)] font-mono truncate max-w-[200px]">{f.url}</p>
                     </td>
-                    <td className="px-5 py-3 text-xs text-[var(--foreground-muted)] hidden sm:table-cell">{f.rules_count.toLocaleString()}</td>
+                    <td className="px-5 py-3 text-xs text-[var(--foreground-muted)]">{f.rules_count.toLocaleString()}</td>
                     <td className="px-5 py-3 text-xs text-[var(--foreground-muted)] hidden md:table-cell">{relativeTime(f.last_updated)}</td>
                     <td className="px-5 py-3">
-                      <button
-                        disabled={toggling === f.id}
-                        onClick={() => toggleFilter(f)}
+                      <button disabled={toggling === f.id} onClick={() => toggleFilter(f)}
                         className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors disabled:opacity-50 ${
-                          f.enabled
-                            ? "bg-green-500/15 text-green-400 hover:bg-green-500/25"
-                            : "bg-[var(--surface)] text-[var(--foreground-muted)] hover:bg-white/5"
-                        }`}
-                      >
+                          f.enabled ? "bg-green-500/15 text-green-400 hover:bg-green-500/25" : "bg-[var(--surface)] text-[var(--foreground-muted)] hover:bg-white/5"
+                        }`}>
                         {toggling === f.id ? "…" : f.enabled ? "Enabled" : "Disabled"}
                       </button>
                     </td>
@@ -325,10 +371,31 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
               </tbody>
             </table>
           </Card>
+
+          {/* Mobile cards */}
+          <div className="sm:hidden space-y-2">
+            {filters.map(f => (
+              <Card key={f.id}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium truncate">{f.name}</p>
+                    <p className="text-[10px] text-[var(--foreground-muted)] mt-0.5">{f.rules_count.toLocaleString()} rules · {relativeTime(f.last_updated)}</p>
+                  </div>
+                  <button disabled={toggling === f.id} onClick={() => toggleFilter(f)}
+                    className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-medium transition-colors disabled:opacity-50 ${
+                      f.enabled ? "bg-green-500/15 text-green-400 hover:bg-green-500/25" : "bg-[var(--surface)] text-[var(--foreground-muted)] hover:bg-white/5"
+                    }`}>
+                    {toggling === f.id ? "…" : f.enabled ? "Enabled" : "Disabled"}
+                  </button>
+                </div>
+              </Card>
+            ))}
+          </div>
+
           <Card>
             <p className="text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider mb-3">Add Blocklist</p>
             <div className="flex gap-2 flex-wrap">
-              <input className={inputCls} style={{flex:"2 1 240px"}} placeholder="https://example.com/blocklist.txt" value={newFilterUrl} onChange={e => setNewFilterUrl(e.target.value)} />
+              <input className={inputCls} style={{flex:"1 1 200px"}} placeholder="https://…/list.txt" value={newFilterUrl} onChange={e => setNewFilterUrl(e.target.value)} />
               <input className={inputCls} style={{flex:"1 1 140px"}} placeholder="List name" value={newFilterName} onChange={e => setNewFilterName(e.target.value)} />
               <button className={btnCls} disabled={adding || !newFilterUrl || !newFilterName} onClick={addFilter}>
                 <Plus className="w-3.5 h-3.5 inline mr-1" />Add

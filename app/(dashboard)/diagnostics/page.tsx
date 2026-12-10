@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Clock,
+  TerminalSquare,
 } from "lucide-react";
 
 type DiagnosticTool = "ping" | "traceroute" | "nslookup";
@@ -136,7 +137,7 @@ function DiagnosticCard({ tool }: { tool: ToolConfig }) {
     <section className="rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
       {/* Tool header */}
       <div className="flex items-start gap-3 p-5">
-        <div className="rounded-lg bg-indigo-500/10 p-2.5 text-indigo-400">
+        <div className="rounded-lg bg-blue-500/10 p-2.5 text-blue-400">
           <Icon className="h-5 w-5" />
         </div>
 
@@ -175,14 +176,14 @@ function DiagnosticCard({ tool }: { tool: ToolConfig }) {
             onChange={(event) => handleInput(event.target.value)}
             placeholder={tool.placeholder}
             disabled={loading}
-            className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm text-[var(--foreground)] placeholder:text-[var(--foreground-muted)] focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-50"
+            className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm text-[var(--foreground)] placeholder:text-[var(--foreground-muted)] focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
           />
         </div>
 
         <button
           type="submit"
           disabled={loading || !target.trim()}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-28"
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-28"
         >
           {loading ? (
             <>
@@ -260,7 +261,7 @@ export default function DiagnosticsPage() {
     <div className="space-y-6">
       <div>
         <div className="flex items-center gap-2">
-          <Activity className="h-6 w-6 text-indigo-400" />
+          <TerminalSquare className="h-6 w-6 text-blue-400" />
           <h1 className="text-2xl font-semibold text-[var(--foreground)]">
             Diagnostics
           </h1>

@@ -36,6 +36,14 @@ function fmt(bytes: number) {
   return `${(bytes / 1024 ** 4).toFixed(2)} TB`;
 }
 
+function fmtCompact(bytes: number) {
+  if (bytes < 1024) return `${bytes}B`;
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(0)}K`;
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(0)}M`;
+  if (bytes < 1024 ** 4) return `${(bytes / 1024 ** 3).toFixed(1)}G`;
+  return `${(bytes / 1024 ** 4).toFixed(1)}T`;
+}
+
 function fmtUptime(secs: number) {
   const d = Math.floor(secs / 86400);
   const h = Math.floor((secs % 86400) / 3600);
@@ -111,7 +119,7 @@ function deriveStats(d: OverviewData) {
 
   const cpuTempBarColor =
     cpuTempC === null
-      ? "bg-indigo-500"
+      ? "bg-blue-500"
       : cpuTempC > 75
         ? "bg-red-500"
         : cpuTempC > 60
@@ -184,11 +192,11 @@ function deriveStats(d: OverviewData) {
 }
 
 function RJ45Icon({ connected, wan }: { connected: boolean; wan?: boolean }) {
-  const activeColor = wan ? "#6366f1" : "#4ade80";
-  const activeDim   = wan ? "#a5b4fc" : "#86efac";
-  const activeBg    = wan ? "#1e1b4b" : "#14532d";
-  const activeStroke= wan ? "#4f46e5" : "#16a34a";
-  const glowColor   = wan ? "#6366f1" : "#4ade80";
+  const activeColor = wan ? "#60a5fa" : "#4ade80";
+  const activeDim   = wan ? "#93c5fd" : "#86efac";
+  const activeBg    = wan ? "#1e3a5f" : "#14532d";
+  const activeStroke= wan ? "#3b82f6" : "#16a34a";
+  const glowColor   = wan ? "#60a5fa" : "#4ade80";
   return (
     <svg width="42" height="30" viewBox="0 0 34 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <rect x="1" y="3" width="32" height="18" rx="2"
@@ -217,9 +225,9 @@ function PortCard({ port }: { port: PortInfo }) {
     : null;
   const s = port.statistics;
 
-  const activeBorder = isWan ? "border-indigo-500/30" : "border-green-500/25";
-  const activeText   = isWan ? "text-indigo-400" : "text-green-400";
-  const activeDot    = isWan ? "bg-indigo-500" : "bg-green-500";
+  const activeBorder = isWan ? "border-blue-500/30" : "border-green-500/25";
+  const activeText   = isWan ? "text-blue-400" : "text-green-400";
+  const activeDot    = isWan ? "bg-blue-500" : "bg-green-500";
   const label        = isWan ? "WAN" : port.name.toUpperCase();
 
   return (
@@ -241,8 +249,9 @@ function PortCard({ port }: { port: PortInfo }) {
             <p className="text-[10px] text-[var(--foreground-muted)] flex items-center justify-center gap-1">
               <ArrowUpRight className="w-3 h-3 text-indigo-400 shrink-0" /> TX
             </p>
-            <p className="text-[11px] sm:text-xs font-semibold tabular-nums tracking-tight whitespace-nowrap mt-1">
-              {s?.tx_bytes != null ? fmt(s.tx_bytes) : "—"}
+            <p className="text-[11px] font-semibold tabular-nums mt-1">
+              <span className="sm:hidden">{s?.tx_bytes != null ? fmtCompact(s.tx_bytes) : "—"}</span>
+              <span className="hidden sm:inline">{s?.tx_bytes != null ? fmt(s.tx_bytes) : "—"}</span>
             </p>
           </div>
 
@@ -250,8 +259,9 @@ function PortCard({ port }: { port: PortInfo }) {
             <p className="text-[10px] text-[var(--foreground-muted)] flex items-center justify-center gap-1">
               <ArrowDownLeft className="w-3 h-3 text-green-400 shrink-0" /> RX
             </p>
-            <p className="text-[11px] sm:text-xs font-semibold tabular-nums tracking-tight whitespace-nowrap mt-1">
-              {s?.rx_bytes != null ? fmt(s.rx_bytes) : "—"}
+            <p className="text-[11px] font-semibold tabular-nums mt-1">
+              <span className="sm:hidden">{s?.rx_bytes != null ? fmtCompact(s.rx_bytes) : "—"}</span>
+              <span className="hidden sm:inline">{s?.rx_bytes != null ? fmt(s.rx_bytes) : "—"}</span>
             </p>
           </div>
         </div>
@@ -269,7 +279,21 @@ function PortStatus({ ports }: { ports: PortInfo[] }) {
       </h2>
 
       {ports.length > 0 ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 w-full">
+        <div
+          className="grid grid-cols-2 gap-3 w-full"
+          style={{ ["--cols" as string]: Math.min(ports.length, 6) }}
+          ref={(el) => {
+            if (!el) return;
+            const apply = () => {
+              el.style.gridTemplateColumns = window.innerWidth >= 640
+                ? `repeat(${Math.min(ports.length, 6)}, minmax(0, 1fr))`
+                : "";
+            };
+            apply();
+            window.addEventListener("resize", apply);
+            return () => window.removeEventListener("resize", apply);
+          }}
+        >
           {ports.map((port) => (
             <PortCard key={port.name} port={port} />
           ))}
@@ -410,7 +434,7 @@ export function OverviewClient({
                   setInterval_(v);
                   if (v !== "Manual") void refresh();
                 }}
-                className="appearance-none text-xs pl-2.5 pr-6 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground-muted)] hover:border-indigo-500/50 focus:outline-none focus:border-indigo-500 cursor-pointer transition-colors"
+                className="appearance-none text-xs pl-2.5 pr-6 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground-muted)] hover:border-blue-500/50 focus:outline-none focus:border-blue-500 cursor-pointer transition-colors"
               >
                 {INTERVALS.map(({ label }) => (
                   <option key={label} value={label}>
@@ -450,7 +474,7 @@ export function OverviewClient({
               hint="1-min avg · 2 cores"
               value={s.load1}
               barPct={(parseFloat(s.load1) / 4) * 100}
-              barColor="bg-indigo-500"
+              barColor="bg-blue-500"
             />
 
             <StatRow
@@ -464,7 +488,7 @@ export function OverviewClient({
                   ? "bg-red-500"
                   : s.memPct > 60
                     ? "bg-amber-500"
-                    : "bg-indigo-500"
+                    : "bg-blue-500"
               }
               onClick={() => setMemOpen(true)}
             />
@@ -516,7 +540,7 @@ export function OverviewClient({
       {/* WAN + AdGuard */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Link href="/network" className="block group">
-          <Card className="transition-colors group-hover:border-indigo-500/40">
+          <Card className="transition-colors group-hover:border-blue-500/40">
             <CardHeader>
               <CardTitle>WAN</CardTitle>
               <Globe className="w-4 h-4 text-[var(--foreground-muted)]" />
@@ -589,7 +613,7 @@ export function OverviewClient({
         </Link>
 
         <Link href="/adguard" className="block group">
-          <Card className="transition-colors group-hover:border-indigo-500/40">
+          <Card className="transition-colors group-hover:border-blue-500/40">
             <CardHeader>
               <CardTitle>AdGuard Home</CardTitle>
               <Shield className="w-4 h-4 text-[var(--foreground-muted)]" />
@@ -652,7 +676,7 @@ export function OverviewClient({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {wifis.map((w, i) => (
               <Link key={i} href="/wifi" className="block group">
-                <Card className="transition-colors group-hover:border-indigo-500/40">
+                <Card className="transition-colors group-hover:border-blue-500/40">
                   <CardHeader>
                     <CardTitle>
                       {w.frequency >= 5000 ? "5 GHz" : "2.4 GHz"} · {w.ssid}

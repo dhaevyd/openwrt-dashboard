@@ -1,6 +1,6 @@
-import { adguard } from "@/lib/router";
+import { adguard, adguardUrl } from "@/lib/router";
 import { Badge } from "@/components/ui/badge";
-import { Lock } from "lucide-react";
+import { Lock, ExternalLink } from "lucide-react";
 import { AdGuardView } from "./adguard-view";
 
 export const revalidate = 60;
@@ -13,6 +13,7 @@ function toEntries(val: unknown): [string, number][] {
 }
 
 export default async function AdGuardPage() {
+  const agUrl = adguardUrl();
   const [stats, status, rewrites, filtering, querylog] = await Promise.all([
     adguard("/control/stats"),
     adguard("/control/status"),
@@ -46,15 +47,28 @@ export default async function AdGuardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">AdGuard Home</h1>
           <p className="text-sm text-[var(--foreground-muted)] mt-0.5">DNS filtering, rewrites and blocklists</p>
         </div>
-        <Badge variant={status.running ? "success" : "danger"}>
-          <span className={`w-1.5 h-1.5 rounded-full mr-1.5 inline-block ${status.running ? "bg-green-400" : "bg-red-400"}`} />
-          {status.running ? "Running" : "Stopped"}
-        </Badge>
+        <div className="flex items-center gap-2 flex-wrap">
+          {agUrl && (
+            <a
+              href={agUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-green-600 hover:bg-green-500 px-3 py-1.5 text-sm font-medium text-white transition-colors"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              Manage AdGuard
+            </a>
+          )}
+          <Badge variant={status.running ? "success" : "danger"}>
+            <span className={`w-1.5 h-1.5 rounded-full mr-1.5 inline-block ${status.running ? "bg-green-400" : "bg-red-400"}`} />
+            {status.running ? "Running" : "Stopped"}
+          </Badge>
+        </div>
       </div>
       <AdGuardView
         stats={stats}
