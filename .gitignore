@@ -2,4 +2,5 @@
 node_modules/
 .env
 data/
+dash_data/
 .claude/worktrees/
