@@ -57,6 +57,14 @@ body {
   font-weight: 700;
 }
 
+/* Logo: one filter per theme. "none" = show the image as-is. */
+:root { --logo-filter: none; }
+[data-theme="light"] { --logo-filter: none; }
+.logo-mark {
+  filter: var(--logo-filter);
+  transition: filter 0.2s;
+}
+
 /* Mobile: keep every page inside the viewport (no horizontal page scroll) */
 html, body { overflow-x: hidden; max-width: 100%; }
 

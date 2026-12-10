@@ -6,16 +6,21 @@ const ThemeCtx = createContext<{ theme: Theme; toggle: () => void }>({ theme: "d
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>("dark");
+
+  // The inline script in app/layout.tsx has already set data-theme before first paint.
+  // Here we just sync React state with it.
   useEffect(() => {
-    const stored = localStorage.getItem("theme") as Theme | null;
-    if (stored) { setTheme(stored); document.documentElement.setAttribute("data-theme", stored); }
+    const attr = document.documentElement.getAttribute("data-theme");
+    if (attr === "light" || attr === "dark") setTheme(attr);
   }, []);
+
   const toggle = () => {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
     localStorage.setItem("theme", next);
     document.documentElement.setAttribute("data-theme", next);
   };
+
   return <ThemeCtx.Provider value={{ theme, toggle }}>{children}</ThemeCtx.Provider>;
 }
 
