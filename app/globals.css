@@ -57,6 +57,26 @@ body {
   font-weight: 700;
 }
 
+/* Light mode: white-tinted Tailwind utilities are invisible on a cream background.
+   Remap them to dark tints so pills, tracks, skeletons, cards and hovers stay visible. */
+[data-theme="light"] .bg-white\/5 { background-color: rgba(0, 0, 0, 0.05); }
+[data-theme="light"] .bg-white\/10 { background-color: rgba(0, 0, 0, 0.08); }
+[data-theme="light"] .bg-white\/\[0\.01\] { background-color: rgba(0, 0, 0, 0.015); }
+[data-theme="light"] .bg-white\/\[0\.02\] { background-color: rgba(0, 0, 0, 0.025); }
+[data-theme="light"] .border-white\/10 { border-color: rgba(0, 0, 0, 0.12); }
+[data-theme="light"] .hover\:bg-white\/5:hover { background-color: rgba(0, 0, 0, 0.06); }
+[data-theme="light"] .hover\:bg-white\/10:hover { background-color: rgba(0, 0, 0, 0.09); }
+[data-theme="light"] .hover\:bg-white\/\[0\.02\]:hover { background-color: rgba(0, 0, 0, 0.03); }
+[data-theme="light"] .hover\:bg-white\/\[0\.04\]:hover { background-color: rgba(0, 0, 0, 0.05); }
+[data-theme="light"] .active\:bg-white\/10:active { background-color: rgba(0, 0, 0, 0.09); }
+
+/* Light mode: progress-bar tracks get a visible outline so you can see the empty part.
+   Outline sits inside the pill and doesn't change its size. */
+[data-theme="light"] .rounded-full.overflow-hidden.bg-white\/10 {
+  outline: 1px solid var(--muted);
+  outline-offset: -1px;
+}
+
 /* Logo: one filter per theme. "none" = show the image as-is. */
 :root { --logo-filter: none; }
 [data-theme="light"] { --logo-filter: none; }

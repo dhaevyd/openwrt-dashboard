@@ -34,7 +34,7 @@ export function StatRow({
       </div>
       <div className="flex items-center justify-end gap-3 shrink-0">
         {barPct !== undefined && barPct !== null ? (
-          <div className="h-1.5 w-16 rounded-full bg-white/5 overflow-hidden">
+          <div className="h-2 w-16 rounded-full bg-[var(--nav-hover)] border border-[var(--muted)] overflow-hidden">
             <div
               className={`h-full rounded-full ${barColor}`}
               style={{ width: `${Math.min(Math.max(barPct, 0), 100)}%` }}
