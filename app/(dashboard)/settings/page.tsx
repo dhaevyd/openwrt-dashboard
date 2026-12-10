@@ -11,17 +11,20 @@ import { DashboardNameForm } from "./dashboard-name-form";
 import { DashboardCredentialsForm } from "./dashboard-credentials-form";
 import { authEnabled, getAuthUser, usesEnvCredentials } from "@/lib/auth";
 
+type ProcdServices = Record<string, { instances?: Record<string, { running?: boolean }> }>;
+
 export default async function SettingsPage() {
   const { name: dashboardName } = await getDashboardSettings();
   const appUsername = await getAuthUser();
   const showAuthSettings = authEnabled();
   const envManagedAuth = usesEnvCredentials();
-  const [board, services, timezones, currentTzResult, packageResult] = await Promise.all([
+  const [board, services, timezones, currentTzResult, packageResult, procdRaw] = await Promise.all([
     ubus("system", "board").catch(() => null),
     ubus("rc", "list", {}).catch(() => null),
     ubus("luci", "getTimezones", {}).catch(() => null),
     ubus("uci", "get", { config: "system", section: "@system[0]", option: "timezone" }).catch(() => null),
     ubus("rpc-sys", "packagelist", {}).catch(() => null),
+    ubus("service", "list", {}).catch(() => null),
   ]);
 
   const currentTz: string = currentTzResult?.value ?? "UTC";
@@ -33,9 +36,24 @@ export default async function SettingsPage() {
     timezoneMap[name] = typeof v === "string" ? v : (v?.tzstring ?? name);
   }
 
+  // rc list doesn't report "running" (AdGuard Home is one example), so ask procd.
+  //  - procd lists the service and an instance is running -> running
+  //  - procd answered but doesn't list the service        -> stopped
+  //  - procd call failed (permissions, etc.)              -> unknown ("—")
+  const procdLoaded = procdRaw !== null && typeof procdRaw === "object";
+  const procd = (procdRaw ?? {}) as ProcdServices;
+  function procdRunning(name: string): boolean | undefined {
+    if (!procdLoaded) return undefined;
+    const key = Object.keys(procd).find((k) => k.toLowerCase() === name.toLowerCase());
+    if (!key) return false;
+    return Object.values(procd[key]?.instances ?? {}).some((i) => i.running === true);
+  }
+
   const serviceList = Object.entries(services ?? {})
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .map(([name, s]: [string, any]) => ({ name, ...(s as object) }))
+    .map(([name, s]) => {
+      const svc = (s ?? {}) as { running?: boolean };
+      return { name, ...svc, running: svc.running ?? procdRunning(name) };
+    })
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     .sort((a: any, b: any) => a.name.localeCompare(b.name));
 
