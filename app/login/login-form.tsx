@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Router, LogIn, AlertCircle } from "lucide-react";
+import { LogIn, AlertCircle } from "lucide-react";
 
 export function LoginForm({ next, routerName }: { next: string; routerName: string }) {
   const router = useRouter();
@@ -37,9 +37,8 @@ export function LoginForm({ next, routerName }: { next: string; routerName: stri
   return (
     <form onSubmit={submit} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-4">
       <div className="flex items-center gap-2.5">
-        <div className="w-9 h-9 rounded-lg bg-indigo-500/20 flex items-center justify-center shrink-0">
-          <Router className="w-4 h-4 text-indigo-400" />
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/icon.png" alt="" className="logo-mark w-9 h-9 shrink-0 rounded-lg object-cover" />
         <div className="min-w-0">
           <h1 className="text-base font-semibold truncate">{routerName}</h1>
           <p className="text-xs text-[var(--foreground-muted)]">Sign in to the dashboard</p>
@@ -84,12 +83,6 @@ export function LoginForm({ next, routerName }: { next: string; routerName: stri
         <LogIn className="w-4 h-4" />
         {busy ? "Signing in…" : "Sign in"}
       </button>
-
-      <p className="text-[11px] text-[var(--foreground-muted)]">
-        First boot defaults to <span className="font-mono">admin</span> /{" "}
-        <span className="font-mono">admin</span> unless <span className="font-mono">DASHBOARD_USER</span> /{" "}
-        <span className="font-mono">DASHBOARD_PASS</span> are set. Change it in Settings.
-      </p>
     </form>
   );
 }

@@ -1,11 +1,36 @@
 import { log } from "./logger";
 import { getRouterPassword } from "./router-credentials";
 
-const ROUTER_URL = process.env.ROUTER_URL || "http://192.168.2.1";
 const ROUTER_USER = process.env.ROUTER_USER || "root";
-const ADGUARD_URL = process.env.ADGUARD_URL || "http://192.168.2.1:8080";
 const ADGUARD_USER = process.env.ADGUARD_USER || "";
 const ADGUARD_PASS = process.env.ADGUARD_PASS || "";
+
+/** Router base URL from ROUTER_URL (no trailing slash). Empty when not configured. */
+export function routerUrl(): string {
+  return (process.env.ROUTER_URL || "").trim().replace(/\/+$/, "");
+}
+
+/** AdGuard base URL: ADGUARD_URL, else the router host on port 8080. Empty when unknown. */
+export function adguardUrl(): string {
+  const explicit = (process.env.ADGUARD_URL || "").trim().replace(/\/+$/, "");
+  if (explicit) return explicit;
+  const base = routerUrl();
+  if (!base) return "";
+  try {
+    const u = new URL(base);
+    return `${u.protocol}//${u.hostname}:8080`;
+  } catch {
+    return "";
+  }
+}
+
+function requireRouterUrl(): string {
+  const url = routerUrl();
+  if (!url) {
+    throw new Error("ROUTER_URL is not set. Set it to your router's address, e.g. http://<router-ip>");
+  }
+  return url;
+}
 
 let ubusToken: string | null = null;
 let tokenExpiry = 0;
@@ -25,8 +50,9 @@ const agInflight = new Map<string, Promise<unknown>>();
 async function getUbusToken(): Promise<string> {
   if (ubusToken && Date.now() < tokenExpiry) return ubusToken;
 
+  const base = requireRouterUrl();
   const password = await getRouterPassword();
-  const res = await fetch(`${ROUTER_URL}/ubus`, {
+  const res = await fetch(`${base}/ubus`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -90,7 +116,7 @@ export async function ubus(object: string, method: string, params: Record<string
 
 async function ubusCall(object: string, method: string, params: Record<string, unknown>) {
   const token = await getUbusToken();
-  const res = await fetch(`${ROUTER_URL}/ubus`, {
+  const res = await fetch(`${requireRouterUrl()}/ubus`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     next: { revalidate: 0 },
@@ -125,11 +151,13 @@ export async function adguard(path: string, method = "GET", body?: unknown) {
 }
 
 async function adguardFetch(path: string, method: string, body?: unknown) {
+  const base = adguardUrl();
+  if (!base) return null;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (ADGUARD_USER) {
     headers["Authorization"] = `Basic ${Buffer.from(`${ADGUARD_USER}:${ADGUARD_PASS}`).toString("base64")}`;
   }
-  const res = await fetch(`${ADGUARD_URL}${path}`, {
+  const res = await fetch(`${base}${path}`, {
     method,
     headers,
     next: { revalidate: 0 },

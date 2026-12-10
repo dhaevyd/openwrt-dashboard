@@ -53,8 +53,8 @@ export function Sidebar({
       className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--nav-hover)] px-2.5 py-1 text-[10px] font-mono text-[var(--foreground-muted)]"
       title="Router address (ROUTER_URL)"
     >
-      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400/90" />
-      {routerAddress}
+      <span className={clsx("w-1.5 h-1.5 rounded-full", routerAddress ? "bg-emerald-400/90" : "bg-amber-400/90")} />
+      {routerAddress || "not configured"}
     </span>
   );
 
@@ -104,7 +104,7 @@ export function Sidebar({
       {/* Mobile topbar */}
       <div className="md:hidden fixed top-0 left-0 right-0 z-30 h-14 flex items-center justify-between px-4 border-b border-[var(--border)] bg-[var(--surface)]">
         <Link href="/" className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-indigo-500/20 flex items-center justify-center">
+          <div className="w-7 h-7 shrink-0 flex items-center justify-center">
             <LogoMark />
           </div>
           <span className="text-sm font-semibold text-[var(--foreground)]">{routerName}</span>
@@ -142,7 +142,7 @@ export function Sidebar({
       )}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
           <Link href="/" onClick={() => setOpen(false)} className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-indigo-500/20 flex items-center justify-center">
+            <div className="w-7 h-7 shrink-0 flex items-center justify-center">
               <LogoMark />
             </div>
             <div>
@@ -178,7 +178,7 @@ export function Sidebar({
       {/* Desktop sidebar */}
       <aside className="hidden md:flex fixed left-0 top-0 h-screen w-56 flex-col border-r border-[var(--border)] bg-[var(--surface)]">
         <Link href="/" className="flex items-center gap-2.5 px-5 py-5 border-b border-[var(--border)] hover:bg-[var(--nav-hover)] transition-colors">
-          <div className="w-7 h-7 rounded-lg bg-indigo-500/20 flex items-center justify-center">
+          <div className="w-7 h-7 shrink-0 flex items-center justify-center">
             <LogoMark />
           </div>
           <div>

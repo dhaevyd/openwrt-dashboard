@@ -1,4 +1,5 @@
-import { ubus } from "@/lib/router";
+import { ubus, routerUrl, adguardUrl } from "@/lib/router";
+import { routerHost } from "@/lib/vpn-agent";
 import { getDashboardSettings } from "@/lib/settings";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Settings, KeyRound, Layers, Globe, Package, HardDrive, Router } from "lucide-react";
@@ -18,6 +19,7 @@ export default async function SettingsPage() {
   const appUsername = await getAuthUser();
   const showAuthSettings = authEnabled();
   const envManagedAuth = usesEnvCredentials();
+  const sshHost = routerHost() || "<router-ip>";
   const [board, services, timezones, currentTzResult, packageResult, procdRaw] = await Promise.all([
     ubus("system", "board").catch(() => null),
     ubus("rc", "list", {}).catch(() => null),
@@ -82,15 +84,15 @@ export default async function SettingsPage() {
           </CardHeader>
           <div className="space-y-3 text-sm">
             {[
-              ["Router URL", process.env.ROUTER_URL ?? "http://192.168.2.1"],
-              ["AdGuard URL", process.env.ADGUARD_URL ?? "http://192.168.2.1:8080"],
+              ["Router URL", routerUrl() || "Not set"],
+              ["AdGuard URL", adguardUrl() || "Not set"],
               ["Model", board?.model ?? "—"],
               ["Firmware", board?.release?.description ?? "—"],
               ["Kernel", board?.kernel ?? "—"],
             ].map(([key, val]) => (
               <div key={key} className="flex items-center justify-between">
                 <span className="text-[var(--foreground-muted)] text-xs">{key}</span>
-                <span className="font-mono text-xs bg-black/10 dark:bg-white/5 px-2 py-1 rounded">{val}</span>
+                <span className="font-mono text-xs bg-[var(--nav-hover)] px-2 py-1 rounded">{val}</span>
               </div>
             ))}
           </div>
@@ -199,7 +201,7 @@ export default async function SettingsPage() {
             <p className="text-xs text-[var(--foreground-muted)]">How to upgrade via SSH</p>
             <div className="rounded-lg bg-black/30 border border-[var(--border)] p-3 space-y-1.5 font-mono text-xs text-green-300">
               <p><span className="text-[var(--foreground-muted)]"># 1. Copy firmware to the router</span></p>
-              <p>scp firmware.bin root@192.168.1.1:/tmp/firmware.bin</p>
+              <p>scp firmware.bin root@{sshHost}:/tmp/firmware.bin</p>
               <p className="pt-1"><span className="text-[var(--foreground-muted)]"># 2. Run sysupgrade (keeps config)</span></p>
               <p>sysupgrade -v /tmp/firmware.bin</p>
               <p className="pt-1"><span className="text-[var(--foreground-muted)]"># 3. Factory reset (optional)</span></p>

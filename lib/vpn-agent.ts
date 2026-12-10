@@ -33,22 +33,26 @@ export function agentBinaryVersion(): string | null {
   }
 }
 
+/** Router base URL from ROUTER_URL (no trailing slash). Empty when not configured. */
 export function routerBaseUrl(): string {
-  return (process.env.ROUTER_URL || "http://192.168.2.1").replace(/\/+$/, "");
+  return (process.env.ROUTER_URL || "").trim().replace(/\/+$/, "");
 }
 
 export function vpnApiBase(): string {
   if (process.env.VPN_API_URL) return process.env.VPN_API_URL.replace(/\/+$/, "");
+  const base = routerBaseUrl();
+  if (!base) return "";
   try {
-    const u = new URL(routerBaseUrl());
+    const u = new URL(base);
     return `${u.protocol}//${u.hostname}:8787`;
   } catch {
-    return `${routerBaseUrl()}:8787`;
+    return `${base}:8787`;
   }
 }
 
 export function routerHost(): string {
   const raw = routerBaseUrl();
+  if (!raw) return "";
   try {
     return new URL(raw).hostname;
   } catch {
@@ -80,6 +84,7 @@ export async function runRouterCommand(
   timeoutMs = 20_000,
   stdin?: string,
 ): Promise<{ stdout: string; stderr: string }> {
+  if (!routerHost()) throw new Error("ROUTER_URL is not set");
   const pass = await getRouterPassword();
   const binary = pass ? "sshpass" : "ssh";
   const args = pass ? ["-e", "ssh", ...sshArgs(remoteCommand)] : sshArgs(remoteCommand);
@@ -179,9 +184,13 @@ export async function agentInventory(force = false): Promise<AgentInventory> {
 
 export async function daemonHealth(): Promise<DaemonHealth> {
   const start = Date.now();
+  const base = vpnApiBase();
+  if (!base) {
+    return { ok: false, latencyMs: 0, error: "ROUTER_URL (or VPN_API_URL) is not set" };
+  }
   const token = process.env.VPN_API_TOKEN || "";
   try {
-    const res = await fetch(`${vpnApiBase()}/healthz`, {
+    const res = await fetch(`${base}/healthz`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       signal: AbortSignal.timeout(5_000),
       cache: "no-store",
