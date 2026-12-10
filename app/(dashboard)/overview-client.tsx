@@ -50,6 +50,7 @@ type OverviewData = Record<string, any>;
 
 type PortInfo = {
   name: string;
+  type: "lan" | "wan";
   up: boolean;
   carrier: boolean | null;
   speed: number | null;
@@ -59,6 +60,12 @@ type PortInfo = {
     tx_bytes?: number;
     rx_packets?: number;
     tx_packets?: number;
+    rx_errors?: number;
+    tx_errors?: number;
+    rx_dropped?: number;
+    tx_dropped?: number;
+    multicast?: number;
+    collisions?: number;
   } | null;
 };
 
@@ -176,167 +183,96 @@ function deriveStats(d: OverviewData) {
   };
 }
 
-function PortStatus({ ports }: { ports: PortInfo[] }) {
+function RJ45Icon({ connected, wan }: { connected: boolean; wan?: boolean }) {
+  const activeColor = wan ? "#6366f1" : "#4ade80";
+  const activeDim   = wan ? "#a5b4fc" : "#86efac";
+  const activeBg    = wan ? "#1e1b4b" : "#14532d";
+  const activeStroke= wan ? "#4f46e5" : "#16a34a";
+  const glowColor   = wan ? "#6366f1" : "#4ade80";
   return (
-    <section>
-      <div className="flex items-center justify-between mb-3">
-        <div>
-          <h2 className="text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider">
-            Port Status
-          </h2>
-          <p className="text-xs text-[var(--foreground-muted)] mt-1">
-            Physical LAN connections and negotiated link speeds
-          </p>
+    <svg width="42" height="30" viewBox="0 0 34 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect x="1" y="3" width="32" height="18" rx="2"
+        fill={connected ? activeBg : "var(--surface-hover)"}
+        stroke={connected ? activeStroke : "var(--border)"} strokeWidth="1.2" />
+      <rect x="5" y="6" width="24" height="13" rx="1"
+        fill="var(--surface)" stroke={connected ? activeStroke : "var(--border)"} strokeWidth="0.8" />
+      {[0,1,2,3,4,5,6,7].map((i) => (
+        <rect key={i} x={6.5 + i * 2.6} y={7} width={1.5} height={6} rx={0.3}
+          fill={connected ? (i % 2 === 0 ? activeColor : activeDim) : "var(--border)"}
+          opacity={connected ? 1 : 0.3} />
+      ))}
+      <rect x="13" y="1" width="8" height="3" rx="0.6"
+        fill={connected ? activeBg : "var(--surface-hover)"}
+        stroke={connected ? activeStroke : "var(--border)"} strokeWidth="0.8" />
+      {connected && <rect x="1" y="3" width="32" height="18" rx="2" fill={glowColor} fillOpacity="0.06" />}
+    </svg>
+  );
+}
+
+function PortCard({ port }: { port: PortInfo }) {
+  const isWan = port.type === "wan";
+  const connected = port.carrier !== null ? port.carrier : (port.speed ?? 0) > 0;
+  const speedLabel = port.speed != null
+    ? port.speed >= 1000 ? `${port.speed / 1000}G` : `${port.speed}M`
+    : null;
+  const s = port.statistics;
+
+  const activeBorder = isWan ? "border-indigo-500/30" : "border-green-500/25";
+  const activeText   = isWan ? "text-indigo-400" : "text-green-400";
+  const activeDot    = isWan ? "bg-indigo-500" : "bg-green-500";
+  const label        = isWan ? "WAN" : port.name.toUpperCase();
+
+  return (
+    <Card className={`overflow-hidden ${connected ? activeBorder : ""}`}>
+      <div className="px-4 py-4 flex flex-col items-center gap-2">
+        <div className="w-full flex items-center justify-between mb-0.5">
+          <span className="text-[11px] font-bold tracking-wide">{label}</span>
+          <span className={`w-1.5 h-1.5 rounded-full ${connected ? activeDot : "bg-[var(--border)]"}`} />
         </div>
 
-        <div className="flex items-center gap-1.5 text-[10px] text-[var(--foreground-muted)]">
-          <span className="w-2 h-2 rounded-full bg-green-500" />
-          Connected
-          <span className="w-2 h-2 rounded-full bg-[var(--border)] ml-2" />
-          Disconnected
+        <RJ45Icon connected={connected} wan={isWan} />
+
+        <span className={`text-[10px] font-semibold leading-none ${connected && speedLabel ? activeText : "text-[var(--foreground-muted)]"}`}>
+          {connected && speedLabel ? speedLabel : "no link"}
+        </span>
+
+        <div className="w-full border-t border-[var(--border)] mt-1 pt-2 grid grid-cols-2 gap-2 text-center">
+          <div className="min-w-0">
+            <p className="text-[10px] text-[var(--foreground-muted)] flex items-center justify-center gap-1">
+              <ArrowUpRight className="w-3 h-3 text-indigo-400 shrink-0" /> TX
+            </p>
+            <p className="text-[11px] sm:text-xs font-semibold tabular-nums tracking-tight whitespace-nowrap mt-1">
+              {s?.tx_bytes != null ? fmt(s.tx_bytes) : "—"}
+            </p>
+          </div>
+
+          <div className="min-w-0">
+            <p className="text-[10px] text-[var(--foreground-muted)] flex items-center justify-center gap-1">
+              <ArrowDownLeft className="w-3 h-3 text-green-400 shrink-0" /> RX
+            </p>
+            <p className="text-[11px] sm:text-xs font-semibold tabular-nums tracking-tight whitespace-nowrap mt-1">
+              {s?.rx_bytes != null ? fmt(s.rx_bytes) : "—"}
+            </p>
+          </div>
         </div>
       </div>
+    </Card>
+  );
+}
+
+
+function PortStatus({ ports }: { ports: PortInfo[] }) {
+  return (
+    <section className="w-full min-w-0">
+      <h2 className="text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider mb-3">
+        Port Status
+      </h2>
 
       {ports.length > 0 ? (
-        <div className="flex gap-3 overflow-x-auto pb-2">
-          {ports.map((port) => {
-            const connected =
-              port.carrier !== null
-                ? port.carrier
-                : port.speed !== null && port.speed > 0;
-
-            const speedLabel =
-              port.speed !== null
-                ? port.speed >= 1000
-                  ? `${port.speed / 1000} Gbps`
-                  : `${port.speed} Mbps`
-                : "Speed unavailable";
-
-            return (
-              <Card
-                key={port.name}
-                className={`min-w-[220px] flex-1 overflow-hidden ${
-                  connected
-                    ? "border-green-500/30"
-                    : "border-[var(--border)]"
-                }`}
-              >
-                <div className="p-3 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div
-                        className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                          connected
-                            ? "bg-green-500/10 text-green-400"
-                            : "bg-[var(--surface-hover)] text-[var(--foreground-muted)]"
-                        }`}
-                      >
-                        <Cable className="w-5 h-5" />
-                      </div>
-
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold truncate">
-                          {port.name.toUpperCase()}
-                        </p>
-                        <p className="text-[10px] text-[var(--foreground-muted)]">
-                          LAN port
-                        </p>
-                      </div>
-                    </div>
-
-                    <span
-                      className={`flex items-center gap-1.5 text-[10px] font-medium shrink-0 ${
-                        connected ? "text-green-400" : "text-[var(--foreground-muted)]"
-                      }`}
-                    >
-                      <span
-                        className={`w-2 h-2 rounded-full ${
-                          connected ? "bg-green-500 animate-pulse" : "bg-[var(--border)]"
-                        }`}
-                      />
-                      {connected ? "Connected" : "Disconnected"}
-                    </span>
-                  </div>
-
-                  {/* Horizontal port/link graphic */}
-                  <div className="flex items-center gap-1.5">
-                    <div
-                      className={`h-2 flex-1 rounded-sm ${
-                        connected ? "bg-green-500" : "bg-[var(--border)]"
-                      }`}
-                    />
-                    <div
-                      className={`h-2 w-3 rounded-sm ${
-                        connected ? "bg-green-500/70" : "bg-[var(--border)]"
-                      }`}
-                    />
-                    <div
-                      className={`h-2 w-3 rounded-sm ${
-                        connected ? "bg-green-500/40" : "bg-[var(--border)]"
-                      }`}
-                    />
-                    <div
-                      className={`h-2 w-3 rounded-sm ${
-                        connected ? "bg-green-500/20" : "bg-[var(--border)]"
-                      }`}
-                    />
-                  </div>
-
-                  <div className="flex items-end justify-between gap-2">
-                    <div>
-                      <p className="text-[10px] text-[var(--foreground-muted)]">
-                        Link speed
-                      </p>
-                      <p
-                        className={`text-lg font-semibold tabular-nums ${
-                          connected
-                            ? "text-green-400"
-                            : "text-[var(--foreground-muted)]"
-                        }`}
-                      >
-                        {connected ? speedLabel : "—"}
-                      </p>
-                    </div>
-
-                    <div className="text-right">
-                      <p className="text-[10px] text-[var(--foreground-muted)]">
-                        Duplex
-                      </p>
-                      <p className="text-xs font-medium capitalize">
-                        {connected ? port.duplex ?? "—" : "—"}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 border-t border-[var(--border)] pt-2">
-                    <div className="min-w-0">
-                      <p className="text-[10px] text-[var(--foreground-muted)] flex items-center gap-1">
-                        <ArrowDownLeft className="w-3 h-3 text-green-400" />
-                        Received
-                      </p>
-                      <p className="text-xs font-mono truncate mt-0.5">
-                        {port.statistics?.rx_bytes != null
-                          ? fmt(port.statistics.rx_bytes)
-                          : "—"}
-                      </p>
-                    </div>
-
-                    <div className="min-w-0">
-                      <p className="text-[10px] text-[var(--foreground-muted)] flex items-center gap-1">
-                        <ArrowUpRight className="w-3 h-3 text-indigo-400" />
-                        Sent
-                      </p>
-                      <p className="text-xs font-mono truncate mt-0.5">
-                        {port.statistics?.tx_bytes != null
-                          ? fmt(port.statistics.tx_bytes)
-                          : "—"}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 w-full">
+          {ports.map((port) => (
+            <PortCard key={port.name} port={port} />
+          ))}
         </div>
       ) : (
         <Card>
@@ -354,6 +290,7 @@ function PortStatus({ ports }: { ports: PortInfo[] }) {
     </section>
   );
 }
+
 
 export function OverviewClient({
   initial,

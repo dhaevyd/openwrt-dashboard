@@ -3,34 +3,19 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import {
-  LayoutDashboard,
-  Users,
-  Network,
-  Shield,
-  ShieldAlert,
-  Wifi,
-  Settings,
-  Activity,
-  Stethoscope,
-  Sun,
-  Moon,
-  Menu,
-  X,
-  HardDrive,
-  Container,
-  Lock,
-  LogOut,
+  LayoutDashboard, Users, Network, Shield, ShieldAlert, Wifi,
+  Settings, Activity, Stethoscope, Sun, Moon, Menu, X,
+  HardDrive, Container, Lock, LogOut,
 } from "lucide-react";
+import { useTheme } from "@/components/theme-provider";
 
-interface SidebarProps {
-  routerName: string;
-  routerAddress: string;
-  authEnabled: boolean;
+function LogoMark() {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/icon.png" alt="" className="logo-mark w-full h-full rounded-lg object-cover" />;
 }
 
-// Sidebar navigation
 const navGroups = [
   {
     label: "NETWORK",
@@ -61,41 +46,50 @@ const navGroups = [
   },
 ];
 
+const allHrefs = navGroups.flatMap((g) => g.items.map((i) => i.href));
+
 export function Sidebar({
   routerName,
   routerAddress,
-  authEnabled,
-}: SidebarProps) {
+  authEnabled = true,
+}: {
+  routerName: string;
+  routerAddress: string;
+  authEnabled?: boolean;
+}) {
   const path = usePathname();
   const router = useRouter();
+  const { theme, toggle } = useTheme();
+  const [open, setOpen] = useState(false);
 
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const logout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    window.location.href = "/login";
+  };
 
-  // Prefetch navigation routes
   useEffect(() => {
-    const hrefs = navGroups.flatMap((group) =>
-      group.items.map((item) => item.href)
-    );
-
-    let index = 0;
-    let interval: ReturnType<typeof setTimeout>;
-
-    const prefetchNext = () => {
-      if (index >= hrefs.length) return;
-
-      router.prefetch(hrefs[index]);
-      index += 1;
-
-      interval = setTimeout(prefetchNext, 700);
+    let i = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const step = () => {
+      if (i >= allHrefs.length) return;
+      const href = allHrefs[i++];
+      if (href !== path) router.prefetch(href);
+      timer = setTimeout(step, 700);
     };
+    timer = setTimeout(step, 1500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-    const timeout = setTimeout(prefetchNext, 1500);
-
-    return () => {
-      clearTimeout(timeout);
-      clearTimeout(interval);
-    };
-  }, [router]);
+  const AddressPill = () => (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--nav-hover)] px-2.5 py-1 text-[10px] font-mono text-[var(--foreground-muted)]"
+      title="Router address (ROUTER_URL)"
+    >
+      <span className={clsx("w-1.5 h-1.5 rounded-full", routerAddress ? "bg-emerald-400/90" : "bg-amber-400/90")} />
+      {routerAddress || "not configured"}
+    </span>
+  );
 
   const NavLinks = ({ onClick }: { onClick?: () => void }) => (
     <>
@@ -104,12 +98,9 @@ export function Sidebar({
           <div className="px-3 pt-3 pb-2 text-[10px] font-semibold tracking-widest text-[var(--foreground-muted)] opacity-60">
             {group.label}
           </div>
-
           <div className="space-y-0.5">
             {group.items.map(({ href, label, icon: Icon }) => {
-              const active =
-                href === "/" ? path === "/" : path.startsWith(href);
-
+              const active = href === "/" ? path === "/" : path.startsWith(href);
               return (
                 <Link
                   key={href}
@@ -135,89 +126,111 @@ export function Sidebar({
 
   return (
     <>
-      {/* Mobile menu button */}
-      <button
-        onClick={() => setMobileOpen(!mobileOpen)}
-        className="fixed top-4 left-4 z-50 rounded-lg p-2 bg-[var(--card)] border border-[var(--border)] lg:hidden"
-        aria-label="Toggle navigation"
-      >
-        {mobileOpen ? (
-          <X className="w-5 h-5" />
-        ) : (
-          <Menu className="w-5 h-5" />
-        )}
-      </button>
+      {/* Mobile topbar */}
+      <div className="md:hidden fixed top-0 left-0 right-0 z-30 h-14 flex items-center justify-between px-4 border-b border-[var(--border)] bg-[var(--surface)]">
+        <Link href="/" className="flex items-center gap-2">
+          <div className="w-7 h-7 shrink-0 flex items-center justify-center">
+            <LogoMark />
+          </div>
+          <span className="text-sm font-semibold text-[var(--foreground)]">{routerName}</span>
+        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={toggle}
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors"
+            aria-label="Toggle theme"
+          >
+            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+          <button
+            onClick={() => setOpen(true)}
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors"
+            aria-label="Open menu"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
 
       {/* Mobile overlay */}
-      {mobileOpen && (
+      {open && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
-          onClick={() => setMobileOpen(false)}
+          className="md:hidden fixed inset-0 z-40 bg-black/50"
+          onClick={() => setOpen(false)}
         />
       )}
 
-      {/* Sidebar */}
-      <aside
-        className={clsx(
-          "fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-[var(--border)] bg-[var(--card)] transition-transform duration-200 lg:translate-x-0",
-          mobileOpen ? "translate-x-0" : "-translate-x-full"
-        )}
-      >
-        {/* Header */}
-        <div className="flex min-h-16 items-center justify-between border-b border-[var(--border)] px-5 py-3">
-          <div className="min-w-0">
-            <Link
-              href="/"
-              className="block truncate text-lg font-bold tracking-tight text-[var(--foreground)]"
-              onClick={() => setMobileOpen(false)}
-            >
-              {routerName || "OpenWrt Dashboard"}
-            </Link>
-
-            <div className="mt-0.5 truncate text-xs text-[var(--foreground-muted)]">
-              {routerAddress}
+      {/* Mobile drawer (right side) */}
+      <div className={clsx(
+        "md:hidden fixed top-0 right-0 h-full w-64 z-50 flex flex-col border-l border-[var(--border)] bg-[var(--surface)] transition-transform duration-200",
+        open ? "translate-x-0" : "translate-x-full"
+      )}>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
+          <Link href="/" onClick={() => setOpen(false)} className="flex items-center gap-2.5">
+            <div className="w-7 h-7 shrink-0 flex items-center justify-center">
+              <LogoMark />
             </div>
-          </div>
-
+            <div className="text-sm font-semibold text-[var(--foreground)]">{routerName}</div>
+          </Link>
           <button
-            onClick={() => setMobileOpen(false)}
-            className="rounded-lg p-2 hover:bg-[var(--nav-hover)] lg:hidden"
-            aria-label="Close navigation"
+            onClick={() => setOpen(false)}
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors"
+            aria-label="Close menu"
           >
-            <X className="h-5 w-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
+        <nav className="flex-1 px-3 py-4 overflow-y-auto">
+          <NavLinks onClick={() => setOpen(false)} />
+        </nav>
+        <div className="px-5 py-4 border-t border-[var(--border)] flex items-center justify-between gap-2">
+          <AddressPill />
+          {authEnabled && (
+            <button
+              onClick={() => void logout()}
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--foreground-muted)] hover:text-red-300 hover:bg-[var(--nav-hover)] transition-colors"
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4">
-          <NavLinks onClick={() => setMobileOpen(false)} />
+      {/* Desktop sidebar */}
+      <aside className="hidden md:flex fixed left-0 top-0 h-screen w-56 flex-col border-r border-[var(--border)] bg-[var(--surface)]">
+        <Link href="/" className="flex items-center gap-2.5 px-5 py-5 border-b border-[var(--border)] hover:bg-[var(--nav-hover)] transition-colors">
+          <div className="w-7 h-7 shrink-0 flex items-center justify-center">
+            <LogoMark />
+          </div>
+          <div className="text-sm font-semibold text-[var(--foreground)]">{routerName}</div>
+        </Link>
+
+        <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
+          <NavLinks />
         </nav>
 
-        {/* Footer */}
-        <div className="border-t border-[var(--border)] p-3">
-          <div className="mb-2 px-2 text-xs text-[var(--foreground-muted)]">
-            {authEnabled ? "Authentication enabled" : "Authentication disabled"}
-          </div>
-
-          <div className="flex items-center gap-2">
+        <div className="px-5 py-4 border-t border-[var(--border)] flex items-center justify-between gap-2">
+          <AddressPill />
+          <div className="flex items-center gap-1">
             <button
-              onClick={() => {
-                document.documentElement.classList.toggle("dark");
-              }}
-              className="flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--foreground-muted)] hover:bg-[var(--nav-hover)] hover:text-[var(--foreground)]"
+              onClick={toggle}
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors"
+              aria-label="Toggle theme"
             >
-              <Sun className="h-4 w-4" />
-              <Moon className="h-4 w-4" />
-              Theme
+              {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             </button>
-
-            <button
-              onClick={() => router.push("/")}
-              className="flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--foreground-muted)] hover:bg-[var(--nav-hover)] hover:text-[var(--foreground)]"
-            >
-              <LogOut className="h-4 w-4" />
-              Logout
-            </button>
+            {authEnabled && (
+              <button
+                onClick={() => void logout()}
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--foreground-muted)] hover:text-red-300 hover:bg-[var(--nav-hover)] transition-colors"
+                aria-label="Sign out"
+                title="Sign out"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
       </aside>
