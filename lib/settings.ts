@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
-const ENV_NAME = process.env.NEXT_PUBLIC_ROUTER_NAME || "d4rknetwork";
+const ENV_NAME = process.env.DASHBOARD_NAME || process.env.NEXT_PUBLIC_ROUTER_NAME || "Router Dashboard";
 const DATA_DIR = process.env.DASHBOARD_DATA_DIR || path.join(process.cwd(), "data");
 const SETTINGS_FILE = path.join(DATA_DIR, "dashboard.json");
 

@@ -4,7 +4,7 @@ import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth-edge";
 const IS_PROD = process.env.NODE_ENV === "production";
 
 // Reachable without a session.
-const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/auth/logout", "/icon.svg", "/favicon.ico"]);
+const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/auth/logout", "/icon.svg", "/icon.png", "/apple-icon.png", "/favicon.ico"]);
 
 function logRequest(method: string, path: string, status: number, ms: number) {
   const fields = { method, path, status, ms };

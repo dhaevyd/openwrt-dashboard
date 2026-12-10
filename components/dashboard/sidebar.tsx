@@ -6,9 +6,14 @@ import { useEffect, useState } from "react";
 import { clsx } from "clsx";
 import {
   LayoutDashboard, Users, Network, Shield, ShieldAlert, Wifi,
-  Settings, Activity, Router, Sun, Moon, Menu, X, HardDrive, Container, Lock, LogOut,
+  Settings, Activity, Sun, Moon, Menu, X, HardDrive, Container, Lock, LogOut,
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
+
+function LogoMark() {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/icon.png" alt="" className="logo-mark w-full h-full rounded-lg object-cover" />;
+}
 
 const nav = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
@@ -25,12 +30,12 @@ const nav = [
 ];
 
 export function Sidebar({
-  routerName = "d4rknetwork",
-  routerAddress = "192.168.2.1",
+  routerName,
+  routerAddress,
   authEnabled = true,
 }: {
-  routerName?: string;
-  routerAddress?: string;
+  routerName: string;
+  routerAddress: string;
   authEnabled?: boolean;
 }) {
   const path = usePathname();
@@ -100,7 +105,7 @@ export function Sidebar({
       <div className="md:hidden fixed top-0 left-0 right-0 z-30 h-14 flex items-center justify-between px-4 border-b border-[var(--border)] bg-[var(--surface)]">
         <Link href="/" className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg bg-indigo-500/20 flex items-center justify-center">
-            <Router className="w-4 h-4 text-indigo-400" />
+            <LogoMark />
           </div>
           <span className="text-sm font-semibold text-[var(--foreground)]">{routerName}</span>
         </Link>
@@ -138,7 +143,7 @@ export function Sidebar({
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
           <Link href="/" onClick={() => setOpen(false)} className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg bg-indigo-500/20 flex items-center justify-center">
-              <Router className="w-4 h-4 text-indigo-400" />
+              <LogoMark />
             </div>
             <div>
               <div className="text-sm font-semibold text-[var(--foreground)]">{routerName}</div>
@@ -174,7 +179,7 @@ export function Sidebar({
       <aside className="hidden md:flex fixed left-0 top-0 h-screen w-56 flex-col border-r border-[var(--border)] bg-[var(--surface)]">
         <Link href="/" className="flex items-center gap-2.5 px-5 py-5 border-b border-[var(--border)] hover:bg-[var(--nav-hover)] transition-colors">
           <div className="w-7 h-7 rounded-lg bg-indigo-500/20 flex items-center justify-center">
-            <Router className="w-4 h-4 text-indigo-400" />
+            <LogoMark />
           </div>
           <div>
             <div className="text-sm font-semibold text-[var(--foreground)]">{routerName}</div>

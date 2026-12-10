@@ -141,14 +141,22 @@ export function OverviewClient({ initial, routerName }: { initial: OverviewData;
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--foreground)]">
-            {routerName}
-          </h1>
-          <p className="text-sm text-[var(--foreground-muted)] mt-0.5">
-            {[board?.model, board?.release ? `${board.release.distribution ?? "OpenWrt"} ${board.release.version ?? ""}`.trim() : null]
-              .filter(Boolean).join(" · ")}
-          </p>
+        <div className="flex items-center gap-3 min-w-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icon.png"
+            alt=""
+            className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-xl object-cover"
+          />
+          <div className="min-w-0">
+            <h1 className="text-2xl font-semibold text-[var(--foreground)] truncate">
+              {routerName}
+            </h1>
+            <p className="text-sm text-[var(--foreground-muted)] mt-0.5">
+              {[board?.model, board?.release ? `${board.release.distribution ?? "OpenWrt"} ${board.release.version ?? ""}`.trim() : null]
+                .filter(Boolean).join(" · ")}
+            </p>
+          </div>
         </div>
         {/* Right side: stacks vertically on mobile, row on desktop */}
         <div className="flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
