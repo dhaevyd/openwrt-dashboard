@@ -323,7 +323,7 @@ export function VpnManager({
     setPreflightDone(false);
     setPreflightItems([
       { label: "Internet connectivity", ok: null },
-      { label: "WAN default route (192.168.1.254)", ok: null },
+      { label: "WAN default route", ok: null },
       { label: "VPN server reachable", ok: null },
     ]);
     try {
@@ -816,8 +816,8 @@ export function VpnManager({
                       <AddDeviceSelect availableDevices={availableDevices} profileId={p.id} />
                     </div>
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-1">
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <div className="flex flex-nowrap items-center gap-2">
                       {up && assignedPolicies.length === 0 && (
                         <button onClick={() => void disconnectTunnel(p.id)} disabled={busy === p.id} className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40" title="No devices — disconnect to free resources">
                           <Square className="w-3 h-3" />
@@ -986,7 +986,7 @@ export function VpnManager({
                 onChange={(e) => setImportForm((f) => ({ ...f, config: e.target.value }))}
                 rows={8}
                 spellCheck={false}
-                placeholder={"[Interface]\nPrivateKey = ...\nAddress = 10.2.0.2/32\n\n[Peer]\nPublicKey = ...\nEndpoint = host:51820\nAllowedIPs = 0.0.0.0/0"}
+                placeholder={"[Interface]\nPrivateKey = ...\nAddress = ...\n\n[Peer]\nPublicKey = ...\nEndpoint = host:port\nAllowedIPs = ..."}
                 className={inputMonoCls + " resize-none"}
               />
               <p className="text-[11px] text-[var(--foreground-muted)] mt-1">Keys are encrypted at rest and never returned by the API.</p>
@@ -1043,7 +1043,7 @@ export function VpnManager({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs text-[var(--foreground-muted)] block mb-1">Addresses</label>
-                  <input value={editForm.addresses} onChange={(e) => setEditForm((f) => ({ ...f, addresses: e.target.value }))} placeholder="10.2.0.2/32" className={inputMonoCls} />
+                  <input value={editForm.addresses} onChange={(e) => setEditForm((f) => ({ ...f, addresses: e.target.value }))} placeholder="address/prefix" className={inputMonoCls} />
                 </div>
                 <div>
                   <label className="text-xs text-[var(--foreground-muted)] block mb-1">Listen port</label>
@@ -1051,7 +1051,7 @@ export function VpnManager({
                 </div>
                 <div>
                   <label className="text-xs text-[var(--foreground-muted)] block mb-1">DNS</label>
-                  <input value={editForm.dns} onChange={(e) => setEditForm((f) => ({ ...f, dns: e.target.value }))} placeholder="1.1.1.1" className={inputMonoCls} />
+                  <input value={editForm.dns} onChange={(e) => setEditForm((f) => ({ ...f, dns: e.target.value }))} placeholder="dns server" className={inputMonoCls} />
                 </div>
                 <div>
                   <label className="text-xs text-[var(--foreground-muted)] block mb-1">MTU</label>
@@ -1090,7 +1090,7 @@ export function VpnManager({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs text-[var(--foreground-muted)] block mb-1">Endpoint</label>
-                  <input value={editForm.peerEndpoint} onChange={(e) => setEditForm((f) => ({ ...f, peerEndpoint: e.target.value }))} placeholder="vpn.example.com:51820" className={inputMonoCls} />
+                  <input value={editForm.peerEndpoint} onChange={(e) => setEditForm((f) => ({ ...f, peerEndpoint: e.target.value }))} placeholder="host:port" className={inputMonoCls} />
                 </div>
                 <div>
                   <label className="text-xs text-[var(--foreground-muted)] block mb-1">Persistent keepalive</label>
@@ -1099,7 +1099,7 @@ export function VpnManager({
               </div>
               <div>
                 <label className="text-xs text-[var(--foreground-muted)] block mb-1">Allowed IPs</label>
-                <input value={editForm.allowedIPs} onChange={(e) => setEditForm((f) => ({ ...f, allowedIPs: e.target.value }))} placeholder="0.0.0.0/0, ::/0" className={inputMonoCls} />
+                <input value={editForm.allowedIPs} onChange={(e) => setEditForm((f) => ({ ...f, allowedIPs: e.target.value }))} placeholder="comma-separated CIDRs" className={inputMonoCls} />
               </div>
             </div>
 
