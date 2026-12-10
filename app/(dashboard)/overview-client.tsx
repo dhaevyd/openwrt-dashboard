@@ -142,11 +142,12 @@ export function OverviewClient({ initial, routerName }: { initial: OverviewData;
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
+          {/* Logo: hidden on mobile (the top bar already shows it), visible from md up */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/icon.png"
             alt=""
-            className="logo-mark w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-xl object-cover"
+            className="logo-mark hidden md:block w-12 h-12 shrink-0 rounded-xl object-cover"
           />
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold text-[var(--foreground)] truncate">
