@@ -32,7 +32,17 @@ export type StoredAuth = {
 };
 
 function sessionSecret(): string {
-  return process.env.AUTH_SECRET || process.env.VPN_API_TOKEN || "d4rk-insecure-dev-secret";
+  const secret = process.env.AUTH_SECRET || process.env.VPN_API_TOKEN;
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("AUTH_SECRET (or VPN_API_TOKEN) must be set in production. Set a strong random secret in your .env file.");
+    }
+    return "d4rk-insecure-dev-secret";
+  }
+  if (secret.length < 32) {
+    throw new Error("AUTH_SECRET is too short — use at least 32 characters.");
+  }
+  return secret;
 }
 
 function hashPassword(password: string, salt: string): string {
@@ -99,6 +109,12 @@ export async function ensureAuth(): Promise<StoredAuth> {
   }
 
   if (stored) return stored;
+
+  if (process.env.NODE_ENV === "production" && !usesEnvCredentials()) {
+    throw new Error(
+      "No credentials found. Set DASHBOARD_USER and DASHBOARD_PASS in your .env file before starting in production.",
+    );
+  }
 
   const rec = makeRecord("admin", "admin");
   try {

@@ -123,7 +123,8 @@ export async function POST() {
     await ensureAgentConfig(output);
 
     output.push(`[${ts()}] Installing v${version} from dashboard image…`);
-    await run("sh", [path.join(AGENT_DIR, "scripts", "deploy.sh"), "bin/vpn-manager-armv7"], AGENT_DIR, sshEnv);
+    const routerArch = process.env.ROUTER_ARCH || "armv7";
+    await run("sh", [path.join(AGENT_DIR, "scripts", "deploy.sh"), `bin/vpn-manager-${routerArch}`], AGENT_DIR, sshEnv);
 
     output.push(`[${ts()}] Starting vpn-manager service…`);
     await runRouterCommand(

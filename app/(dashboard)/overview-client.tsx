@@ -219,7 +219,8 @@ function RJ45Icon({ connected, wan }: { connected: boolean; wan?: boolean }) {
 
 function PortCard({ port }: { port: PortInfo }) {
   const isWan = port.type === "wan";
-  const connected = port.carrier !== null ? port.carrier : (port.speed ?? 0) > 0;
+  const hasTraffic = (port.statistics?.rx_bytes ?? 0) > 0 || (port.statistics?.tx_bytes ?? 0) > 0;
+  const connected = port.carrier || (port.speed ?? 0) > 0 || hasTraffic;
   const speedLabel = port.speed != null
     ? port.speed >= 1000 ? `${port.speed / 1000}G` : `${port.speed}M`
     : null;
@@ -240,8 +241,8 @@ function PortCard({ port }: { port: PortInfo }) {
 
         <RJ45Icon connected={connected} wan={isWan} />
 
-        <span className={`text-[10px] font-semibold leading-none ${connected && speedLabel ? activeText : "text-[var(--foreground-muted)]"}`}>
-          {connected && speedLabel ? speedLabel : "no link"}
+        <span className={`text-[10px] font-semibold leading-none ${connected ? activeText : "text-[var(--foreground-muted)]"}`}>
+          {connected ? (speedLabel ?? "linked") : "no link"}
         </span>
 
         <div className="w-full border-t border-[var(--border)] mt-1 pt-2 grid grid-cols-2 gap-2 text-center">

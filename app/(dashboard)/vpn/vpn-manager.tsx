@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -106,6 +106,59 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(msg);
   }
   return data as T;
+}
+
+function AddDeviceSelect({
+  availableDevices,
+  profileId,
+  busy,
+  onSelect,
+}: {
+  availableDevices: DeviceView[];
+  profileId: string;
+  busy: string | null;
+  onSelect: (mac: string, profileId: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onDown(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  if (availableDevices.length === 0) return null;
+  const sorted = [...availableDevices].sort((a, b) => (a.hostname ?? a.mac).localeCompare(b.hostname ?? b.mac));
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        disabled={!!busy}
+        onClick={() => setOpen(o => !o)}
+        className="text-xs border border-dashed border-[var(--border)] rounded-full px-2.5 py-0.5 pr-6 text-[var(--foreground-muted)] hover:border-blue-500 hover:text-blue-400 focus:outline-none cursor-pointer transition-colors disabled:opacity-40"
+      >
+        + Add device
+        <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3" />
+      </button>
+      {open && (
+        <div className="absolute left-0 z-50 mt-1 min-w-[180px] bg-[var(--surface)] border border-[var(--border)] rounded-lg shadow-lg overflow-hidden">
+          {sorted.map((d) => (
+            <button
+              key={d.mac}
+              onClick={() => { setOpen(false); onSelect(d.mac, profileId); }}
+              className="w-full text-left px-3 py-2 text-xs hover:bg-white/5 transition-colors whitespace-nowrap"
+            >
+              {d.hostname ?? d.mac}{d.ip ? ` (${d.ip})` : ""}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function PreflightRow({ item }: { item: PreflightItem }) {
@@ -615,29 +668,6 @@ export function VpnManager({
     );
   }
 
-  function AddDeviceSelect({ availableDevices, profileId }: { availableDevices: DeviceView[]; profileId: string }) {
-    if (availableDevices.length === 0) return null;
-    return (
-      <div className="relative">
-        <select
-          value=""
-          onChange={(e) => { if (e.target.value) void runPreflight(e.target.value, profileId); }}
-          disabled={!!busy}
-          className="text-xs appearance-none bg-transparent border border-dashed border-[var(--border)] rounded-full px-2.5 py-0.5 pr-5 text-[var(--foreground-muted)] hover:border-indigo-500 hover:text-indigo-400 focus:outline-none cursor-pointer transition-colors disabled:opacity-40"
-        >
-          <option value="">+ Add device</option>
-          {availableDevices
-            .sort((a, b) => (a.hostname ?? a.mac).localeCompare(b.hostname ?? b.mac))
-            .map((d) => (
-              <option key={d.mac} value={d.mac}>
-                {d.hostname ?? d.mac}{d.ip ? ` (${d.ip})` : ""}
-              </option>
-            ))}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[var(--foreground-muted)]" />
-      </div>
-    );
-  }
 
   function ToggleBtn({ profileId, up }: { profileId: string; up: boolean }) {
     return (
@@ -751,7 +781,7 @@ export function VpnManager({
               </div>
               <div className="flex items-center gap-1.5 flex-wrap">
                 <DeviceChips assignedPolicies={assignedPolicies} profileId={p.id} />
-                <AddDeviceSelect availableDevices={availableDevices} profileId={p.id} />
+                <AddDeviceSelect availableDevices={availableDevices} profileId={p.id} busy={busy} onSelect={(mac, pid) => void runPreflight(mac, pid)} />
               </div>
               <div className="flex items-center gap-2">
                 {up && assignedPolicies.length === 0 && (
@@ -813,7 +843,7 @@ export function VpnManager({
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <DeviceChips assignedPolicies={assignedPolicies} profileId={p.id} />
-                      <AddDeviceSelect availableDevices={availableDevices} profileId={p.id} />
+                      <AddDeviceSelect availableDevices={availableDevices} profileId={p.id} busy={busy} onSelect={(mac, pid) => void runPreflight(mac, pid)} />
                     </div>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">

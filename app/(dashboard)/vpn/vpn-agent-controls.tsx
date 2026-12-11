@@ -169,9 +169,9 @@ export function VpnAgentControls({ requireDashboardAuth = false }: { requireDash
   })();
 
   const deployLabel = busy === "deploy"
-    ? "Deploying…"
+    ? (state === "missing" ? "Installing…" : "Updating…")
     : state === "missing"
-      ? "Deploy agent"
+      ? "Install agent"
       : state === "incompatible" || state === "stopped"
         ? "Update agent"
         : "Redeploy agent";
@@ -263,7 +263,7 @@ export function VpnAgentControls({ requireDashboardAuth = false }: { requireDash
             <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
               <span className="text-sm font-medium flex items-center gap-2">
                 <Terminal className="w-4 h-4 text-indigo-400" />
-                {action === "purge" ? "Clean reset vpn-manager" : action === "remove" ? "Remove vpn-manager" : "Deploy vpn-manager"}
+                {action === "purge" ? "Clean reset vpn-manager" : action === "remove" ? "Remove vpn-manager" : state === "missing" ? "Install vpn-manager" : "Update vpn-manager"}
                 {actionOk === true && <Badge variant="success">success</Badge>}
                 {actionOk === false && <Badge variant="danger">failed</Badge>}
                 {actionOk === null && busy !== null && <Badge variant="muted">running…</Badge>}

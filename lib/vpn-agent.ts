@@ -14,7 +14,8 @@ const VPN_MANAGER_DIR = path.resolve(process.cwd(), "vpn-manager");
 const APP_VERSION = (pkg as { version?: string }).version || "0.0.0-dev";
 const DATA_DIR = process.env.DASHBOARD_DATA_DIR || path.join(process.cwd(), "data");
 export const KNOWN_HOSTS_FILE = path.join(DATA_DIR, "known_hosts");
-const BINARY = path.join(VPN_MANAGER_DIR, "bin", "vpn-manager-armv7");
+const ROUTER_ARCH = process.env.ROUTER_ARCH || "armv7";
+const BINARY = path.join(VPN_MANAGER_DIR, "bin", `vpn-manager-${ROUTER_ARCH}`);
 const BINARY_VERSION = `${BINARY}.version`;
 
 export const AGENT_BINARY = BINARY;
