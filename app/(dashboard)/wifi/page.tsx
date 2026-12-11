@@ -36,7 +36,7 @@ function fmtBytes(bytes: number | undefined): string {
 }
 
 export default async function WifiPage() {
-  const [info1, info2, assoc1, assoc2, stat1, stat2, wifiIfaces] = await Promise.all([
+  const [info1, info2, assoc1, assoc2, stat1, stat2, wifiIfaces, hostHints] = await Promise.all([
     ubus("iwinfo", "info", { device: "phy1-ap0" }).catch(() => null),
     ubus("iwinfo", "info", { device: "phy0-ap0" }).catch(() => null),
     ubus("iwinfo", "assoclist", { device: "phy1-ap0" }).catch(() => null),
@@ -44,7 +44,14 @@ export default async function WifiPage() {
     ubus("network.device", "status", { name: "phy1-ap0" }).catch(() => null),
     ubus("network.device", "status", { name: "phy0-ap0" }).catch(() => null),
     ubus("uci", "get", { config: "wireless", type: "wifi-iface" }).catch(() => null),
+    ubus("luci-rpc", "getHostHints", {}).catch(() => null),
   ]);
+
+  // MAC → hostname from DHCP leases
+  const hostnameByMac = new Map<string, string>();
+  for (const [mac, hint] of Object.entries((hostHints ?? {}) as Record<string, { name?: string }>)) {
+    if (hint?.name) hostnameByMac.set(mac.toUpperCase(), hint.name);
+  }
 
   // Map SSID → configured PSK so the edit modal can show the live password.
   const keyBySsid = new Map<string, string>();
@@ -64,7 +71,7 @@ export default async function WifiPage() {
         <p className="text-sm text-[var(--foreground-muted)] mt-0.5">Wireless radios and connected stations</p>
       </div>
 
-      {radios.map(({ info: w, assoc, dev, stats }) => (
+      {radios.map(({ info: w, assoc, dev, stats }) => { const getHost = (mac: string) => hostnameByMac.get(mac.toUpperCase()); return (
         <div key={dev} className="space-y-4">
           <Card>
             <CardHeader>
@@ -117,7 +124,10 @@ export default async function WifiPage() {
                 }) => (
                   <div key={s.mac} className="py-3 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs text-indigo-300 truncate">{s.mac}</span>
+                      <div className="min-w-0">
+                        {getHost(s.mac) && <p className="text-xs font-medium truncate">{getHost(s.mac)}</p>}
+                        <span className="font-mono text-xs text-blue-300 truncate">{s.mac}</span>
+                      </div>
                       <StationActions mac={s.mac} device={dev} />
                     </div>
                     <div className="flex items-center gap-4 flex-wrap">
@@ -165,7 +175,10 @@ export default async function WifiPage() {
                       rx?: { rate: number; packets?: number; bytes?: number };
                     }) => (
                       <tr key={s.mac} className="hover:bg-white/[0.02]">
-                        <td className="py-2 pr-4 font-mono text-xs text-indigo-300">{s.mac}</td>
+                        <td className="py-2 pr-4">
+                          {getHost(s.mac) && <p className="text-xs font-medium">{getHost(s.mac)}</p>}
+                          <span className="font-mono text-xs text-blue-300">{s.mac}</span>
+                        </td>
                         <td className="py-2 pr-4"><SignalBars signal={s.signal} /></td>
                         <td className="py-2 pr-4 text-xs">{s.noise} dBm</td>
                         <td className="py-2 pr-4 text-xs">{s.tx?.rate ? `${(s.tx.rate / 1000).toFixed(0)} Mbps` : "—"}</td>
@@ -183,7 +196,7 @@ export default async function WifiPage() {
             </Card>
           )}
         </div>
-      ))}
+      ); })}
     </div>
   );
 }

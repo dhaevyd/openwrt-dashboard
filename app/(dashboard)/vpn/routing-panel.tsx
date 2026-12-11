@@ -262,109 +262,75 @@ export function RoutingPanel({
                 </td>
               </tr>
             ))}
-            {showAdd && (
-              <tr className="bg-indigo-500/5">
-                <td className="px-3 py-2">
-                  <select
-                    value={form.scope}
-                    onChange={(e) => setForm((f) => ({ ...f, scope: e.target.value, target: "" }))}
-                    className={selectCls}
-                  >
+          </tbody>
+        </table>
+        <div className="px-4 py-3 border-t border-[var(--border)]">
+          {!showAdd ? (
+            <button
+              onClick={() => { setShowAdd(true); setError(""); void load(); }}
+              className="flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add policy
+            </button>
+          ) : (
+            <div className="space-y-3 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[10px] text-[var(--foreground-muted)] uppercase tracking-wider mb-1 block">Scope</label>
+                  <select value={form.scope} onChange={(e) => setForm((f) => ({ ...f, scope: e.target.value, target: "" }))} className={selectCls}>
                     <option value="device">device</option>
                     <option value="default">default</option>
                   </select>
-                </td>
-                <td className="px-3 py-2">
-                  {form.scope === "device" ? (
-                    <select
-                      value={form.target}
-                      onChange={(e) => setForm((f) => ({ ...f, target: e.target.value }))}
-                      className={selectCls}
-                    >
+                </div>
+                {form.scope === "device" && (
+                  <div>
+                    <label className="text-[10px] text-[var(--foreground-muted)] uppercase tracking-wider mb-1 block">Target device</label>
+                    <select value={form.target} onChange={(e) => setForm((f) => ({ ...f, target: e.target.value }))} className={selectCls}>
                       <option value="">Select device…</option>
-                      {devices
-                        .slice()
-                        .sort((a, b) => (a.online === b.online ? 0 : a.online ? -1 : 1))
-                        .map((d) => (
-                          <option key={d.mac} value={d.mac.toUpperCase()}>
-                            {[d.hostname ?? "unknown", d.ip, d.mac].filter(Boolean).join(" · ")}
-                            {d.online ? "" : " (offline)"}
-                          </option>
-                        ))}
+                      {devices.slice().sort((a, b) => (a.online === b.online ? 0 : a.online ? -1 : 1)).map((d) => (
+                        <option key={d.mac} value={d.mac.toUpperCase()}>
+                          {[d.hostname ?? "unknown", d.ip, d.mac].filter(Boolean).join(" · ")}{d.online ? "" : " (offline)"}
+                        </option>
+                      ))}
                     </select>
-                  ) : (
-                    <span className="text-xs text-[var(--foreground-muted)]">all clients</span>
-                  )}
-                </td>
-                <td className="px-3 py-2">
-                  <select
-                    value={form.routeMode}
-                    onChange={(e) => setForm((f) => ({ ...f, routeMode: e.target.value }))}
-                    className={selectCls}
-                  >
+                  </div>
+                )}
+                <div>
+                  <label className="text-[10px] text-[var(--foreground-muted)] uppercase tracking-wider mb-1 block">Route via</label>
+                  <select value={form.routeMode} onChange={(e) => setForm((f) => ({ ...f, routeMode: e.target.value }))} className={selectCls}>
                     <option value="profile">tunnel</option>
                     <option value="wan">WAN</option>
                   </select>
                   {form.routeMode === "profile" && (
-                    <select
-                      value={form.profileId}
-                      onChange={(e) => setForm((f) => ({ ...f, profileId: e.target.value }))}
-                      className={`${selectCls} mt-1`}
-                    >
+                    <select value={form.profileId} onChange={(e) => setForm((f) => ({ ...f, profileId: e.target.value }))} className={`${selectCls} mt-1.5`}>
                       {profiles.length === 0 && <option value="">no tunnels</option>}
-                      {profiles.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
+                      {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                   )}
-                </td>
-                <td className="px-3 py-2">
-                  <select
-                    value={form.fallback}
-                    onChange={(e) => setForm((f) => ({ ...f, fallback: e.target.value }))}
-                    className={selectCls}
-                  >
+                </div>
+                <div>
+                  <label className="text-[10px] text-[var(--foreground-muted)] uppercase tracking-wider mb-1 block">On failure</label>
+                  <select value={form.fallback} onChange={(e) => setForm((f) => ({ ...f, fallback: e.target.value }))} className={selectCls}>
                     <option value="block">block</option>
                     <option value="allow">allow</option>
                   </select>
-                </td>
-                <td className="px-3 py-2">
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => void addPolicy()}
-                      disabled={busy || (form.scope === "device" && !form.target) || (form.routeMode === "profile" && !form.profileId)}
-                      className="text-xs bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1 rounded disabled:opacity-50 transition-colors"
-                    >
-                      {busy ? "…" : "Add"}
-                    </button>
-                    <button
-                      onClick={() => setShowAdd(false)}
-                      className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-        {!showAdd && (
-          <div className="px-4 py-3 border-t border-[var(--border)]">
-            <button
-              onClick={() => {
-                setShowAdd(true);
-                setError("");
-                void load();
-              }}
-              className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add policy
-            </button>
-          </div>
-        )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => void addPolicy()}
+                  disabled={busy || (form.scope === "device" && !form.target) || (form.routeMode === "profile" && !form.profileId)}
+                  className="text-xs bg-blue-500 hover:bg-blue-600 text-white px-3 py-1.5 rounded disabled:opacity-50 transition-colors"
+                >
+                  {busy ? "…" : "Add policy"}
+                </button>
+                <button onClick={() => setShowAdd(false)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </Card>
 
       <p className="text-[11px] text-[var(--foreground-muted)]">

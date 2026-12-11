@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
-import { Trash2, Plus, Route } from "lucide-react";
+import { Trash2, Plus, X, Route } from "lucide-react";
 import { Card } from "@/components/ui/card";
 
 type StaticRoute = { id: string; target: string; netmask: string; gateway: string; interface: string; metric?: string };
+const EMPTY = { target: "", netmask: "", gateway: "", interface: "", metric: "" };
 
 async function routerAction(action: string, params: object) {
   const res = await fetch("/api/router/action", {
@@ -13,12 +14,18 @@ async function routerAction(action: string, params: object) {
   return res.json();
 }
 
+const inputCls = "w-full bg-[var(--surface-2,var(--surface))] border border-[var(--border)] rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-blue-500/50 text-[var(--foreground)] placeholder:text-[var(--foreground-muted)]";
+
 export function RouteTable({ routes: initial }: { routes: StaticRoute[] }) {
   const [routes, setRoutes] = useState(initial);
   const [loading, setLoading] = useState<string | null>(null);
-  const [form, setForm] = useState({ target: "", netmask: "", gateway: "", interface: "", metric: "" });
+  const [form, setForm] = useState(EMPTY);
   const [adding, setAdding] = useState(false);
-  const [showAdd, setShowAdd] = useState(false);
+  const [showModal, setShowModal] = useState(false);
+  const [error, setError] = useState("");
+
+  function openModal() { setForm(EMPTY); setError(""); setShowModal(true); }
+  function closeModal() { setShowModal(false); setError(""); }
 
   async function deleteRoute(id: string) {
     setLoading(id);
@@ -28,13 +35,18 @@ export function RouteTable({ routes: initial }: { routes: StaticRoute[] }) {
   }
 
   async function addRoute() {
-    if (!form.target || !form.netmask || !form.gateway || !form.interface) return;
+    if (!form.target || !form.netmask || !form.gateway || !form.interface) {
+      setError("Target, netmask, gateway and interface are required.");
+      return;
+    }
     setAdding(true);
+    setError("");
     const res = await routerAction("route_add", form);
     if (res.ok) {
       setRoutes((r) => [...r, { id: Date.now().toString(), ...form }]);
-      setForm({ target: "", netmask: "", gateway: "", interface: "", metric: "" });
-      setShowAdd(false);
+      closeModal();
+    } else {
+      setError(res.error ?? "Add failed");
     }
     setAdding(false);
   }
@@ -45,48 +57,56 @@ export function RouteTable({ routes: initial }: { routes: StaticRoute[] }) {
 
   return (
     <div className="space-y-3">
-      {/* Mobile: cards */}
-      <div className="sm:hidden space-y-2">
-        {routes.length === 0 && !showAdd && (
-          <Card className="px-4 py-6 text-center text-sm text-[var(--foreground-muted)]">No static routes</Card>
-        )}
-        {routes.map((r) => (
-          <Card key={r.id} className="p-4">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 space-y-1">
-                <div className="font-mono text-xs text-indigo-400">{displayTarget(r)}</div>
-                <div className="text-xs text-[var(--foreground-muted)]">via <span className="font-mono">{r.gateway}</span></div>
-                <div className="text-xs text-[var(--foreground-muted)]">{r.interface}{r.metric ? ` · metric ${r.metric}` : ""}</div>
+      {/* Modal */}
+      {showModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}>
+          <div className="w-full max-w-md bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
+              <div className="flex items-center gap-2">
+                <Route className="w-4 h-4 text-blue-400" />
+                <h2 className="font-semibold text-sm">Add Static Route</h2>
               </div>
-              <button onClick={() => deleteRoute(r.id)} disabled={loading === r.id}
-                className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40 shrink-0">
-                <Trash2 className="w-4 h-4" />
+              <button onClick={closeModal} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors">
+                <X className="w-4 h-4" />
               </button>
             </div>
-          </Card>
-        ))}
-        {showAdd && (
-          <Card className="p-4 space-y-2 bg-indigo-500/5">
-            <input value={form.target} onChange={(e) => setForm((f) => ({ ...f, target: e.target.value }))} placeholder="Target (10.0.0.0)" className="w-full bg-transparent border border-[var(--border)] rounded px-2 py-1.5 text-xs focus:outline-none focus:border-indigo-500" />
-            <input value={form.netmask} onChange={(e) => setForm((f) => ({ ...f, netmask: e.target.value }))} placeholder="Netmask (255.0.0.0)" className="w-full bg-transparent border border-[var(--border)] rounded px-2 py-1.5 text-xs focus:outline-none focus:border-indigo-500" />
-            <input value={form.gateway} onChange={(e) => setForm((f) => ({ ...f, gateway: e.target.value }))} placeholder="Gateway (192.168.1.1)" className="w-full bg-transparent border border-[var(--border)] rounded px-2 py-1.5 text-xs focus:outline-none focus:border-indigo-500" />
-            <input value={form.interface} onChange={(e) => setForm((f) => ({ ...f, interface: e.target.value }))} placeholder="Interface (lan)" className="w-full bg-transparent border border-[var(--border)] rounded px-2 py-1.5 text-xs focus:outline-none focus:border-indigo-500" />
-            <input value={form.metric} onChange={(e) => setForm((f) => ({ ...f, metric: e.target.value }))} placeholder="Metric (optional)" type="number" className="w-full bg-transparent border border-[var(--border)] rounded px-2 py-1.5 text-xs focus:outline-none focus:border-indigo-500" />
-            <div className="flex items-center gap-2 pt-1">
-              <button onClick={addRoute} disabled={adding} className="text-xs bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1.5 rounded disabled:opacity-50 transition-colors">{adding ? "…" : "Add"}</button>
-              <button onClick={() => setShowAdd(false)} className="text-xs text-[var(--foreground-muted)] hover:text-[var(--foreground)]">Cancel</button>
+            <div className="p-5 space-y-3">
+              {error && <p className="text-xs text-red-400 bg-red-500/10 rounded-lg px-3 py-2">{error}</p>}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2">
+                  <label className="text-[10px] text-[var(--foreground-muted)] uppercase tracking-wider mb-1 block">Target network</label>
+                  <input value={form.target} onChange={(e) => setForm((f) => ({ ...f, target: e.target.value }))} placeholder="10.0.0.0" className={inputCls} />
+                </div>
+                <div>
+                  <label className="text-[10px] text-[var(--foreground-muted)] uppercase tracking-wider mb-1 block">Netmask</label>
+                  <input value={form.netmask} onChange={(e) => setForm((f) => ({ ...f, netmask: e.target.value }))} placeholder="255.0.0.0" className={inputCls} />
+                </div>
+                <div>
+                  <label className="text-[10px] text-[var(--foreground-muted)] uppercase tracking-wider mb-1 block">Gateway</label>
+                  <input value={form.gateway} onChange={(e) => setForm((f) => ({ ...f, gateway: e.target.value }))} placeholder="192.168.1.1" className={inputCls} />
+                </div>
+                <div>
+                  <label className="text-[10px] text-[var(--foreground-muted)] uppercase tracking-wider mb-1 block">Interface</label>
+                  <input value={form.interface} onChange={(e) => setForm((f) => ({ ...f, interface: e.target.value }))} placeholder="lan" className={inputCls} />
+                </div>
+                <div>
+                  <label className="text-[10px] text-[var(--foreground-muted)] uppercase tracking-wider mb-1 block">Metric (optional)</label>
+                  <input value={form.metric} onChange={(e) => setForm((f) => ({ ...f, metric: e.target.value }))} placeholder="0" type="number" className={inputCls} />
+                </div>
+              </div>
             </div>
-          </Card>
-        )}
-        {!showAdd && (
-          <button onClick={() => setShowAdd(true)} className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 transition-colors px-1">
-            <Plus className="w-3.5 h-3.5" /> Add route
-          </button>
-        )}
-      </div>
+            <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-[var(--border)]">
+              <button onClick={closeModal} className="px-4 py-2 text-xs rounded-lg border border-[var(--border)] text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors">Cancel</button>
+              <button onClick={addRoute} disabled={adding} className="px-4 py-2 text-xs rounded-lg bg-blue-500 hover:bg-blue-600 text-white font-medium transition-colors disabled:opacity-50">
+                {adding ? "Adding…" : "Add Route"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
-      {/* Desktop: table */}
-      <Card className="hidden sm:block p-0 overflow-x-auto">
+      {/* Table — desktop + mobile cards */}
+      <Card className="p-0 overflow-x-auto hidden sm:block">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[var(--border)]">
@@ -96,12 +116,12 @@ export function RouteTable({ routes: initial }: { routes: StaticRoute[] }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border)]">
-            {routes.length === 0 && !showAdd && (
+            {routes.length === 0 && (
               <tr><td colSpan={5} className="px-4 py-6 text-center text-sm text-[var(--foreground-muted)]">No static routes</td></tr>
             )}
             {routes.map((r) => (
               <tr key={r.id} className="hover:bg-white/[0.02] transition-colors">
-                <td className="px-4 py-3 font-mono text-xs text-indigo-400">{displayTarget(r)}</td>
+                <td className="px-4 py-3 font-mono text-xs text-blue-400">{displayTarget(r)}</td>
                 <td className="px-4 py-3 font-mono text-xs">{r.gateway}</td>
                 <td className="px-4 py-3 font-mono text-xs">{r.interface}</td>
                 <td className="px-4 py-3 font-mono text-xs text-[var(--foreground-muted)]">{r.metric ?? "—"}</td>
@@ -112,39 +132,39 @@ export function RouteTable({ routes: initial }: { routes: StaticRoute[] }) {
                 </td>
               </tr>
             ))}
-            {showAdd && (
-              <tr className="bg-indigo-500/5">
-                <td className="px-3 py-2">
-                  <input value={form.target} onChange={(e) => setForm((f) => ({ ...f, target: e.target.value }))} placeholder="10.0.0.0" className="w-full bg-transparent border border-[var(--border)] rounded px-2 py-1 text-xs focus:outline-none focus:border-indigo-500" />
-                  <input value={form.netmask} onChange={(e) => setForm((f) => ({ ...f, netmask: e.target.value }))} placeholder="255.0.0.0" className="mt-1 w-full bg-transparent border border-[var(--border)] rounded px-2 py-1 text-xs focus:outline-none focus:border-indigo-500" />
-                </td>
-                <td className="px-3 py-2">
-                  <input value={form.gateway} onChange={(e) => setForm((f) => ({ ...f, gateway: e.target.value }))} placeholder="192.168.1.1" className="w-full bg-transparent border border-[var(--border)] rounded px-2 py-1 text-xs focus:outline-none focus:border-indigo-500" />
-                </td>
-                <td className="px-3 py-2">
-                  <input value={form.interface} onChange={(e) => setForm((f) => ({ ...f, interface: e.target.value }))} placeholder="lan" className="w-full bg-transparent border border-[var(--border)] rounded px-2 py-1 text-xs focus:outline-none focus:border-indigo-500" />
-                </td>
-                <td className="px-3 py-2">
-                  <input value={form.metric} onChange={(e) => setForm((f) => ({ ...f, metric: e.target.value }))} placeholder="0" type="number" className="w-full bg-transparent border border-[var(--border)] rounded px-2 py-1 text-xs focus:outline-none focus:border-indigo-500" />
-                </td>
-                <td className="px-3 py-2">
-                  <div className="flex items-center gap-2 pt-4">
-                    <button onClick={addRoute} disabled={adding} className="text-xs bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1 rounded disabled:opacity-50 transition-colors">{adding ? "…" : "Add"}</button>
-                    <button onClick={() => setShowAdd(false)} className="text-xs text-[var(--foreground-muted)] hover:text-[var(--foreground)]">✕</button>
-                  </div>
-                </td>
-              </tr>
-            )}
           </tbody>
         </table>
-        {!showAdd && (
-          <div className="px-4 py-3 border-t border-[var(--border)]">
-            <button onClick={() => setShowAdd(true)} className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 transition-colors">
-              <Plus className="w-3.5 h-3.5" /> Add route
-            </button>
-          </div>
-        )}
+        <div className="px-4 py-3 border-t border-[var(--border)]">
+          <button onClick={openModal} className="flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 transition-colors">
+            <Plus className="w-3.5 h-3.5" /> Add route
+          </button>
+        </div>
       </Card>
+
+      {/* Mobile cards */}
+      <div className="sm:hidden space-y-2">
+        {routes.length === 0 && (
+          <Card className="px-4 py-6 text-center text-sm text-[var(--foreground-muted)]">No static routes</Card>
+        )}
+        {routes.map((r) => (
+          <Card key={r.id} className="p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 space-y-1">
+                <div className="font-mono text-xs text-blue-400">{displayTarget(r)}</div>
+                <div className="text-xs text-[var(--foreground-muted)]">via <span className="font-mono">{r.gateway}</span></div>
+                <div className="text-xs text-[var(--foreground-muted)]">{r.interface}{r.metric ? ` · metric ${r.metric}` : ""}</div>
+              </div>
+              <button onClick={() => deleteRoute(r.id)} disabled={loading === r.id}
+                className="text-[var(--foreground-muted)] hover:text-red-400 transition-colors disabled:opacity-40 shrink-0">
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          </Card>
+        ))}
+        <button onClick={openModal} className="flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 transition-colors px-1">
+          <Plus className="w-3.5 h-3.5" /> Add route
+        </button>
+      </div>
     </div>
   );
 }

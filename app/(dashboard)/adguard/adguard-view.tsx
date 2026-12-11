@@ -324,10 +324,10 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
 
           <Card>
             <p className="text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider mb-3">Add Rewrite</p>
-            <div className="flex gap-2 flex-wrap">
-              <input className={inputCls} style={{flex:"1 1 160px"}} placeholder="domain.local" value={newDomain} onChange={e => setNewDomain(e.target.value)} />
-              <input className={inputCls} style={{flex:"1 1 160px"}} placeholder="192.168.2.x or CNAME" value={newAnswer} onChange={e => setNewAnswer(e.target.value)} />
-              <button className={btnCls} disabled={adding || !newDomain || !newAnswer} onClick={addRewrite}>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input className={inputCls} placeholder="domain.local" value={newDomain} onChange={e => setNewDomain(e.target.value)} />
+              <input className={inputCls} placeholder="192.168.2.x or CNAME" value={newAnswer} onChange={e => setNewAnswer(e.target.value)} />
+              <button className={`${btnCls} sm:shrink-0`} disabled={adding || !newDomain || !newAnswer} onClick={addRewrite}>
                 <Plus className="w-3.5 h-3.5 inline mr-1" />Add
               </button>
             </div>
@@ -394,10 +394,10 @@ export function AdGuardView({ stats, blockedPct, topBlocked, topQueried, topClie
 
           <Card>
             <p className="text-xs font-medium text-[var(--foreground-muted)] uppercase tracking-wider mb-3">Add Blocklist</p>
-            <div className="flex gap-2 flex-wrap">
-              <input className={inputCls} style={{flex:"1 1 200px"}} placeholder="https://…/list.txt" value={newFilterUrl} onChange={e => setNewFilterUrl(e.target.value)} />
-              <input className={inputCls} style={{flex:"1 1 140px"}} placeholder="List name" value={newFilterName} onChange={e => setNewFilterName(e.target.value)} />
-              <button className={btnCls} disabled={adding || !newFilterUrl || !newFilterName} onClick={addFilter}>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input className={inputCls} placeholder="https://…/list.txt" value={newFilterUrl} onChange={e => setNewFilterUrl(e.target.value)} />
+              <input className={inputCls} placeholder="List name" value={newFilterName} onChange={e => setNewFilterName(e.target.value)} />
+              <button className={`${btnCls} sm:shrink-0`} disabled={adding || !newFilterUrl || !newFilterName} onClick={addFilter}>
                 <Plus className="w-3.5 h-3.5 inline mr-1" />Add
               </button>
             </div>
