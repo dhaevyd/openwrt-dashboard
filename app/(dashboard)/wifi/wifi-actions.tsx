@@ -110,11 +110,11 @@ export function WifiActions({
 
   return (
     <>
-      <div className="flex items-center gap-1">
+      <div className="grid grid-cols-2 gap-1 w-full sm:flex sm:w-auto sm:items-center sm:gap-1">
         <button
           onClick={openEdit}
           title="Edit WiFi settings"
-          className="flex items-center gap-1 px-2 py-1 rounded text-xs text-blue-400 hover:bg-blue-500/10 transition-colors"
+          className="flex items-center justify-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 transition-colors"
         >
           <Pencil className="w-3 h-3" /> Edit
         </button>
@@ -122,7 +122,7 @@ export function WifiActions({
           onClick={handleScan}
           disabled={scanning}
           title="Scan for nearby networks"
-          className="flex items-center gap-1 px-2 py-1 rounded text-xs text-purple-400 hover:bg-purple-500/10 transition-colors disabled:opacity-50"
+          className="flex items-center justify-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-purple-400 bg-purple-500/10 hover:bg-purple-500/20 transition-colors disabled:opacity-50"
         >
           <Search className="w-3 h-3" /> Scan
         </button>
@@ -130,7 +130,7 @@ export function WifiActions({
           onClick={() => call("wifi_reconf")}
           disabled={loading}
           title="Reconfigure"
-          className="flex items-center gap-1 px-2 py-1 rounded text-xs text-indigo-400 hover:bg-indigo-500/10 transition-colors disabled:opacity-50"
+          className="flex items-center justify-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-indigo-400 bg-indigo-500/10 hover:bg-indigo-500/20 transition-colors disabled:opacity-50"
         >
           <RotateCcw className="w-3 h-3" /> Reconf
         </button>
@@ -138,7 +138,7 @@ export function WifiActions({
           <button
             onClick={() => call("wifi_down")}
             disabled={loading}
-            className="flex items-center gap-1 px-2 py-1 rounded text-xs text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50"
+            className="flex items-center justify-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors disabled:opacity-50"
           >
             <WifiOff className="w-3 h-3" /> Disable
           </button>
@@ -146,7 +146,7 @@ export function WifiActions({
           <button
             onClick={() => call("wifi_up")}
             disabled={loading}
-            className="flex items-center gap-1 px-2 py-1 rounded text-xs text-green-400 hover:bg-green-500/10 transition-colors disabled:opacity-50"
+            className="flex items-center justify-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-green-400 bg-green-500/10 hover:bg-green-500/20 transition-colors disabled:opacity-50"
           >
             <Wifi className="w-3 h-3" /> Enable
           </button>

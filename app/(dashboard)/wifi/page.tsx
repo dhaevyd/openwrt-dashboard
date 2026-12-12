@@ -83,7 +83,9 @@ export default async function WifiPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge variant="success">Active</Badge>
-                  <WifiActions device={dev} active={true} ssid={w.ssid} channel={w.channel} initialKey={keyBySsid.get(w.ssid) ?? ""} />
+                  <div className="flex-1 sm:flex-none">
+                    <WifiActions device={dev} active={true} ssid={w.ssid} channel={w.channel} initialKey={keyBySsid.get(w.ssid) ?? ""} />
+                  </div>
                 </div>
               </div>
             </CardHeader>
