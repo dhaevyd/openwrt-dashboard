@@ -3,6 +3,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { vpnApiBase } from "@/lib/vpn-agent";
 import { requireDashboardPassword } from "@/lib/auth";
+import { markOnline } from "@/lib/presence";
 
 const BASE = vpnApiBase();
 const TOKEN = process.env.VPN_API_TOKEN || "";
@@ -35,7 +36,11 @@ async function forward(req: NextRequest, path: string[]) {
 
   try {
     const res = await fetch(target, init);
-    const text = await res.text();
+    let text = await res.text();
+    if (req.method === "GET" && res.ok && path.join("/") === "devices") {
+      const body = JSON.parse(text);
+      text = JSON.stringify({ ...body, devices: await markOnline(body.devices ?? []) });
+    }
     return new NextResponse(text, {
       status: res.status,
       headers: { "Content-Type": res.headers.get("Content-Type") ?? "application/json" },

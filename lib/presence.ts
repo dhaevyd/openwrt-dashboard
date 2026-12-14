@@ -67,3 +67,14 @@ export function getPresence(ips: string[]): Promise<Presence> {
   cache = { at: Date.now(), value };
   return value;
 }
+
+// The router agent calls a device online while it holds a lease. Replace that
+// with the live answer; keep the agent's view only if the router can't be asked.
+export async function markOnline<T extends { mac: string; ip?: string; online?: boolean }>(devices: T[]): Promise<T[]> {
+  const presence = await getPresence(devices.flatMap((d) => d.ip ?? []));
+  if (!presence.checked) return devices;
+  return devices.map((d) => {
+    const mac = d.mac.toLowerCase();
+    return { ...d, online: presence.wifi.has(mac) || presence.online.has(mac) };
+  });
+}

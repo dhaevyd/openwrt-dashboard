@@ -5,6 +5,7 @@ import { ProvidersPanel, type ProviderAccount, type ProviderAdapter } from "./pr
 import { VpnRefresh } from "./vpn-refresh";
 import { VpnAgentControls } from "./vpn-agent-controls";
 import { vpnApiBase } from "@/lib/vpn-agent";
+import { markOnline } from "@/lib/presence";
 import { authEnabled } from "@/lib/auth";
 
 // Never prerender: router/agent data must be fetched at request time.
@@ -64,6 +65,7 @@ export default async function VpnPage() {
 
   // Live per-profile status for the first paint
   const profiles = profilesRes.data.profiles ?? [];
+  const devices = await markOnline(devicesRes.data.devices ?? []);
   const live = await Promise.all(
     profiles.map(async (p) => {
       const res = await daemon<ConnectionView>(`profiles/${p.id}/status`, {
@@ -123,7 +125,7 @@ export default async function VpnPage() {
           initialProfiles={profiles}
           initialConnections={initialConnections}
           initialPolicies={policiesRes.data.policies ?? []}
-          initialDevices={devicesRes.data.devices ?? []}
+          initialDevices={devices}
           providers={providersRes.data.accounts ?? []}
           error={error}
           requireDashboardAuth={DASHBOARD_AUTH_ON}

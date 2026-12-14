@@ -151,13 +151,17 @@ function AddDeviceSelect({
     }
     // The menu is pinned to the screen, so close it if the page moves under it.
     const onScroll = (e: Event) => { if (!menu.current?.contains(e.target as Node)) close(); };
+    // Phones fire resize when the address bar slides away; only a width change
+    // (rotation, window resize) really moves the button.
+    const width = window.innerWidth;
+    const onResize = () => { if (window.innerWidth !== width) close(); };
     document.addEventListener("mousedown", onDown);
     window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", close);
+    window.addEventListener("resize", onResize);
     return () => {
       document.removeEventListener("mousedown", onDown);
       window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", close);
+      window.removeEventListener("resize", onResize);
     };
   }, [open]);
 
@@ -183,7 +187,7 @@ function AddDeviceSelect({
         disabled={!!busy}
         onClick={toggle}
         aria-expanded={open}
-        className="relative text-xs border border-dashed border-[var(--border)] rounded-full px-2.5 py-0.5 pr-6 text-[var(--foreground-muted)] hover:border-blue-500 hover:text-blue-400 focus:outline-none cursor-pointer transition-colors disabled:opacity-40"
+        className="relative text-xs border border-dashed border-[var(--border)] rounded-full px-2.5 py-1.5 sm:py-0.5 pr-6 text-[var(--foreground-muted)] hover:border-blue-500 hover:text-blue-400 focus:outline-none cursor-pointer transition-colors disabled:opacity-40"
       >
         + Add device
         <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3" />
@@ -195,7 +199,7 @@ function AddDeviceSelect({
             <button
               key={d.mac}
               onClick={() => { setPlace(null); onSelect(d.mac, profileId); }}
-              className="block w-full text-left px-3 py-2 text-xs hover:bg-white/5 transition-colors truncate"
+              className="block w-full text-left px-3 py-3 sm:py-2 text-sm sm:text-xs hover:bg-white/5 transition-colors truncate"
             >
               {d.hostname ?? d.mac}{d.ip ? ` (${d.ip})` : ""}
             </button>
