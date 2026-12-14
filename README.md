@@ -267,4 +267,6 @@ It has not been tested against real hardware.
 
 The Files page browses the router and its mounted drives over SSH (OpenWrt only).
 The router's own storage is read-only; changes are allowed on mounted drives.
-Keys, passwords, router config and the VPN data directory are blocked.
+Keys, passwords, router config and the VPN data directory are blocked until you
+press Unlock and enter the router password. That lasts 10 minutes and also lets
+you edit existing system files. `/proc`, `/sys` and `/dev` stay blocked.

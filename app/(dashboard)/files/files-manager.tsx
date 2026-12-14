@@ -3,16 +3,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { clsx } from "clsx";
 import {
   ChevronRight, ClipboardPaste, Copy, Download, File, FileArchive, FileImage, FilePlus, FileText, Folder, FolderPlus,
-  HardDrive, LayoutGrid, List, Loader2, Lock, Pencil, RefreshCw, Router, Scissors, Search, Trash2, Upload, X,
+  HardDrive, LayoutGrid, List, Loader2, Lock, Pencil, RefreshCw, Router, Scissors, Search, Trash2, Unlock, Upload, X,
 } from "lucide-react";
 
 type Entry = { name: string; dir: boolean; link: boolean; size: number; mode: string; modified: string };
-type Listing = { path: string; entries: Entry[]; truncated: boolean; drives: { path: string; device: string; fs: string }[]; writable: boolean };
+type Listing = { path: string; entries: Entry[]; truncated: boolean; drives: { path: string; device: string; fs: string }[]; writable: boolean; unlockedFor: number };
 type Dialog =
   | { kind: "name"; title: string; value: string; submit: (name: string) => void }
   | { kind: "confirm"; title: string; body: string; action: string; submit: () => void }
   | { kind: "edit"; path: string; content: string; original: string }
   | { kind: "image"; path: string }
+  | { kind: "unlock"; error: string }
   | null;
 type SortKey = "name" | "size";
 
@@ -37,9 +38,15 @@ function EntryIcon({ entry, className }: { entry: Entry; className?: string }) {
   return <Icon className={clsx(className, "text-[var(--foreground-muted)]")} />;
 }
 
+class ApiError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
+}
+
 async function check(res: Response) {
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError(data.error || `Request failed (${res.status})`, data.code);
   return data;
 }
 
@@ -73,6 +80,35 @@ export function FilesManager() {
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const latest = useRef(0);
+  const [unlockUntil, setUnlockUntil] = useState(0);
+  const [now, setNow] = useState(0);
+  const [refused, setRefused] = useState(false);
+  const left = Math.max(0, Math.ceil((unlockUntil - now) / 1000));
+  const unlocked = left > 0;
+
+  const unlockFor = useCallback((seconds: number) => {
+    setNow(Date.now());
+    setUnlockUntil(seconds ? Date.now() + seconds * 1000 : 0);
+  }, []);
+
+  useEffect(() => {
+    if (!unlockUntil) return;
+    const timer = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= unlockUntil) {
+        setUnlockUntil(0);
+        setDialog((d) => (d?.kind === "edit" && d.content !== d.original ? d : null));
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [unlockUntil]);
+
+  // Shows a failure, and offers Unlock when it was a protected path.
+  const report = useCallback((e: unknown, prefix = "") => {
+    setError(prefix + (e as Error).message);
+    setRefused((e as ApiError).code === "protected");
+  }, []);
+  const clearError = useCallback(() => { setError(""); setRefused(false); }, []);
 
   const load = useCallback(async (path: string) => {
     const ticket = ++latest.current;
@@ -83,13 +119,14 @@ export function FilesManager() {
       setData(next);
       setDir(next.path);
       setSelected(new Set());
-      setError("");
+      unlockFor(next.unlockedFor);
+      clearError();
     } catch (e) {
-      if (ticket === latest.current) setError((e as Error).message);
+      if (ticket === latest.current) report(e);
     } finally {
       if (ticket === latest.current) setLoading(false);
     }
-  }, []);
+  }, [unlockFor, report, clearError]);
 
   useEffect(() => { load("/"); }, [load]);
 
@@ -98,11 +135,11 @@ export function FilesManager() {
   // Runs a change, then refreshes even on failure since part of it may have happened.
   const run = async (label: string, work: () => Promise<unknown>) => {
     setBusy(label);
-    let failure = "";
-    try { await work(); } catch (e) { failure = (e as Error).message; }
+    let failure: unknown;
+    try { await work(); } catch (e) { failure = e; }
     setBusy("");
     await load(dir);
-    if (failure) setError(failure);
+    if (failure) report(failure);
   };
 
   const entries = useMemo(() => {
@@ -131,19 +168,52 @@ export function FilesManager() {
     try {
       const { content } = await fetch(url("read", path)).then(check);
       setDialog({ kind: "edit", path, content, original: content });
-      setError("");
+      clearError();
     } catch (e) {
-      setError(`${entry.name}: ${(e as Error).message}`);
+      report(e, `${entry.name}: `);
     }
     setBusy("");
   };
 
-  const download = () => picked.forEach((e, i) => setTimeout(() => {
-    const a = document.createElement("a");
-    a.href = url("download", join(dir, e.name));
-    a.download = "";
-    a.click();
-  }, i * 400));
+  // Checked first, so a refusal shows here and not as a broken download.
+  const download = async (paths: string[]) => {
+    for (const path of paths) {
+      try {
+        await fetch(url("check", path)).then(check);
+      } catch (e) {
+        report(e, `${baseName(path)}: `);
+        setDialog(null);
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = url("download", path);
+      a.download = "";
+      a.click();
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  };
+
+  const submitUnlock = async (password: string) => {
+    setBusy("Unlocking");
+    try {
+      const { unlockedFor } = await action({ op: "unlock", password });
+      unlockFor(unlockedFor);
+      setDialog(null);
+      clearError();
+      load(dir);
+    } catch (e) {
+      setDialog({ kind: "unlock", error: (e as Error).message });
+    }
+    setBusy("");
+  };
+
+  const lockNow = async () => {
+    await action({ op: "lock" }).catch(() => {});
+    unlockFor(0);
+    setDialog(null);
+    // The current folder may be one that needs the unlock.
+    load(data?.drives.some((d) => dir === d.path) ? dir : "/");
+  };
 
   const upload = (files: File[]) => run("Uploading", async () => {
     for (const file of files) {
@@ -186,7 +256,11 @@ export function FilesManager() {
     });
   };
 
+  const onDrive = (path: string) => !!data?.drives.some((d) => path.startsWith(`${d.path}/`));
+  const canSave = (path: string) => unlocked || onDrive(path);
+
   const save = async (d: Extract<Dialog, { kind: "edit" }>) => {
+    if (!onDrive(d.path) && !window.confirm(`${d.path} is a router system file. A bad edit can take your network offline. Save it?`)) return;
     setBusy("Saving");
     try {
       await action({ op: "save", path: d.path, content: d.content });
@@ -251,12 +325,19 @@ export function FilesManager() {
             </label>
             <ToolButton icon={grid ? List : LayoutGrid} label={grid ? "List" : "Grid"} onClick={() => setGrid(!grid)} />
             <ToolButton icon={RefreshCw} label="Refresh" onClick={() => load(dir)} />
+            {unlocked ? (
+              <button onClick={lockNow} title="Lock now" className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium border border-[var(--warning)] text-[var(--warning)]">
+                <Unlock className="w-3.5 h-3.5" />{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} · Lock
+              </button>
+            ) : (
+              <ToolButton icon={Lock} label="Unlock" onClick={() => setDialog({ kind: "unlock", error: "" })} />
+            )}
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             {picked.length > 0 ? (
               <>
                 <span className="text-xs text-[var(--foreground-muted)] mr-1">{picked.length} selected</span>
-                <ToolButton icon={Download} label="Download" onClick={download} />
+                <ToolButton icon={Download} label="Download" onClick={() => download(picked.map((e) => join(dir, e.name)))} />
                 <ToolButton icon={Copy} label="Copy" onClick={() => { setClip({ mode: "copy", paths: picked.map((e) => join(dir, e.name)) }); setSelected(new Set()); }} />
                 <ToolButton icon={Scissors} label="Cut" disabled={!writable} onClick={() => { setClip({ mode: "move", paths: picked.map((e) => join(dir, e.name)) }); setSelected(new Set()); }} />
                 <ToolButton icon={Pencil} label="Rename" disabled={!writable || picked.length !== 1} onClick={() => rename(picked[0])} />
@@ -281,7 +362,12 @@ export function FilesManager() {
         </div>
 
         {(busy || loading) && <div className="px-4 py-2 text-xs flex items-center gap-2 text-[var(--accent)]"><Loader2 className="w-3.5 h-3.5 animate-spin" /> {busy || "Loading"}…</div>}
-        {error && <div className="px-4 py-2 text-sm text-[var(--danger)] break-words">{error}</div>}
+        {error && (
+          <div className="px-4 py-2 text-sm text-[var(--danger)] break-words">
+            {error}
+            {refused && !unlocked && <button onClick={() => setDialog({ kind: "unlock", error: "" })} className="ml-2 underline text-[var(--accent)]">Unlock</button>}
+          </div>
+        )}
         {data?.truncated && <div className="px-4 py-2 text-xs text-[var(--warning)]">Showing the first {data.entries.length} items.</div>}
 
         {!loading && entries.length === 0 ? (
@@ -353,6 +439,21 @@ export function FilesManager() {
                 </div>
               </form>
             )}
+            {dialog.kind === "unlock" && (
+              <form className="space-y-4" onSubmit={(e) => {
+                e.preventDefault();
+                submitUnlock(String(new FormData(e.currentTarget).get("password") ?? ""));
+              }}>
+                <h2 className="font-semibold">Unlock protected files</h2>
+                <p className="text-sm text-[var(--foreground-muted)]">Enter your router password. You get 10 minutes to view, download and edit protected files.</p>
+                <input name="password" type="password" autoFocus required autoComplete="off" placeholder="Router password" className="w-full h-9 px-3 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] text-sm outline-none focus:border-[var(--accent)]" />
+                {dialog.error && <p className="text-sm text-[var(--danger)]">{dialog.error}</p>}
+                <div className="flex justify-end gap-2">
+                  <button type="button" onClick={() => setDialog(null)} className="h-9 px-4 rounded-lg text-sm border border-[var(--border)]">Cancel</button>
+                  <button type="submit" disabled={!!busy} className="h-9 px-4 rounded-lg text-sm bg-[var(--accent)] text-[var(--accent-foreground)] disabled:opacity-40">Unlock</button>
+                </div>
+              </form>
+            )}
             {dialog.kind === "confirm" && (
               <>
                 <h2 className="font-semibold break-all">{dialog.title}</h2>
@@ -371,11 +472,11 @@ export function FilesManager() {
             )}
             {dialog.kind === "edit" && (
               <>
-                <textarea autoFocus spellCheck={false} readOnly={!writable} value={dialog.content} onChange={(e) => setDialog({ ...dialog, content: e.target.value })}
+                <textarea autoFocus spellCheck={false} readOnly={!canSave(dialog.path)} value={dialog.content} onChange={(e) => setDialog({ ...dialog, content: e.target.value })}
                   className="w-full h-[60vh] p-3 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] font-mono text-xs leading-relaxed outline-none focus:border-[var(--accent)] resize-none whitespace-pre" />
                 <div className="flex justify-end gap-2">
-                  <a href={url("download", dialog.path)} className="h-9 px-4 rounded-lg text-sm border border-[var(--border)] inline-flex items-center">Download</a>
-                  {writable && <button disabled={!!busy || dialog.content === dialog.original} onClick={() => save(dialog)}
+                  <button onClick={() => download([dialog.path])} className="h-9 px-4 rounded-lg text-sm border border-[var(--border)]">Download</button>
+                  {canSave(dialog.path) && <button disabled={!!busy || dialog.content === dialog.original} onClick={() => save(dialog)}
                     className="h-9 px-4 rounded-lg text-sm bg-[var(--accent)] text-[var(--accent-foreground)] disabled:opacity-40">Save</button>}
                 </div>
               </>
