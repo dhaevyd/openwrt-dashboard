@@ -615,7 +615,8 @@ export function VpnManager({
   }
 
   const importProtocol = detectProtocol(importForm.config);
-  const importProviders = providersFor(importProtocol ?? "wireguard");
+  // Until a file says which protocol it is, offer every provider that can run tunnels.
+  const importProviders = importProtocol ? providersFor(importProtocol) : providers.filter((p) => p.tunnel_ready !== false);
   // Never send a provider left over from a config of the other protocol.
   const importProvider = importProviders.find((p) => p.label === importForm.provider)?.label ?? importProviders[0]?.label ?? "";
   const importNeedsLogin = importProtocol === "openvpn" && needsLogin(importForm.config);
@@ -1023,7 +1024,9 @@ export function VpnManager({
               <div className="relative">
                 <select value={importProvider} onChange={(e) => setImportForm((f) => ({ ...f, provider: e.target.value }))} className={selectBase}>
                   {importProviders.length === 0 && <option value="">none (plain config)</option>}
-                  {importProviders.map((p) => <option key={p.id} value={p.label}>{p.label}</option>)}
+                  {importProviders.map((p) => (
+                    <option key={p.id} value={p.label}>{p.label}{!importProtocol && p.protocol ? ` (${p.protocol === "openvpn" ? "OpenVPN" : "WireGuard"})` : ""}</option>
+                  ))}
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--foreground-muted)]" />
               </div>
