@@ -262,3 +262,9 @@ It has not been tested against real hardware.
 | `UNIFI_SITE` | Optional site name. Defaults to `default`. |
 | `UNIFI_VERIFY_TLS` | `true` to verify the certificate. Off by default because consoles use self-signed certificates. |
 | `ROUTER_TYPE` | `openwrt` or `unifi` to skip detection. |
+
+## Files
+
+The Files page browses the router and its mounted drives over SSH (OpenWrt only).
+The router's own storage is read-only; changes are allowed on mounted drives.
+Keys, passwords, router config and the VPN data directory are blocked.

@@ -7,7 +7,7 @@ import { clsx } from "clsx";
 import {
   LayoutDashboard, Users, Network, Shield, ShieldAlert, Wifi,
   Settings, Activity, TerminalSquare, Sun, Moon, Menu, X,
-  HardDrive, Container, Lock, LogOut,
+  HardDrive, FolderOpen, Container, Lock, LogOut,
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 
@@ -34,6 +34,7 @@ const navGroups = [
     items: [
       { href: "/containers", label: "Containers", icon: Container },
       { href: "/storage", label: "Storage", icon: HardDrive },
+      { href: "/files", label: "Files", icon: FolderOpen },
     ],
   },
   {
