@@ -107,6 +107,11 @@ ROUTER_USER=root
 ROUTER_PASS=
 # ROUTER_SSH_PORT=22
 
+# ── UniFi only (read-only) ──────────────────────────────
+# Point ROUTER_URL at the console, then uncomment both.
+# ROUTER_TYPE=unifi
+# UNIFI_API_KEY=
+
 # ── AdGuard Home ────────────────────────────────────────
 # Leave ADGUARD_URL unset if AdGuard runs on the router at port 8080.
 # ADGUARD_URL=http://CHANGE-ME:8080
