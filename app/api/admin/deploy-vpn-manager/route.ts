@@ -122,6 +122,12 @@ export async function POST() {
 
     await ensureAgentConfig(output);
 
+    // OpenVPN tunnels need the router package; WireGuard works without it.
+    const ovpn = await runRouterCommand("test -x /etc/init.d/openvpn && echo present || echo missing", 15_000);
+    if (ovpn.stdout.includes("missing")) {
+      output.push(`[${ts()}] ⚠ OpenVPN not installed on the router — run \`apk add openvpn-openssl\` to use .ovpn tunnels`);
+    }
+
     output.push(`[${ts()}] Installing v${version} from dashboard image…`);
     const routerArch = process.env.ROUTER_ARCH || "armv7";
     await run("sh", [path.join(AGENT_DIR, "scripts", "deploy.sh"), `bin/vpn-manager-${routerArch}`], AGENT_DIR, sshEnv);

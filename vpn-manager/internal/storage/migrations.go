@@ -13,6 +13,8 @@ type migration struct {
 	version int
 	name    string
 	sql     string
+	// noForeignKeys stops a table rebuild from cascading deletes into child rows.
+	noForeignKeys bool
 }
 
 const baselineV1 = `
@@ -84,11 +86,28 @@ CREATE TABLE IF NOT EXISTS provider_accounts (
 	updated_at      TEXT NOT NULL
 );`
 
+// SQLite cannot alter a CHECK constraint, so the table is rebuilt.
+const openvpnV5 = `
+CREATE TABLE profiles_new (
+	id          TEXT PRIMARY KEY,
+	name        TEXT NOT NULL UNIQUE,
+	provider    TEXT NOT NULL DEFAULT 'custom',
+	protocol    TEXT NOT NULL CHECK (protocol IN ('wireguard','openvpn')),
+	config_enc  BLOB NOT NULL,
+	enabled     INTEGER NOT NULL DEFAULT 1,
+	created_at  TEXT NOT NULL,
+	updated_at  TEXT NOT NULL
+);
+INSERT INTO profiles_new SELECT id, name, provider, protocol, config_enc, enabled, created_at, updated_at FROM profiles;
+DROP TABLE profiles;
+ALTER TABLE profiles_new RENAME TO profiles;`
+
 var migrations = []migration{
 	{version: 1, name: "baseline", sql: baselineV1},
 	{version: 2, name: "core", sql: coreV2},
 	{version: 3, name: "connections_profile_index", sql: connectionsIndexV3},
 	{version: 4, name: "provider_accounts", sql: providerAccountsV4},
+	{version: 5, name: "openvpn_protocol", sql: openvpnV5, noForeignKeys: true},
 }
 
 // migrate applies every migration newer than the recorded schema version,
@@ -133,6 +152,14 @@ func (s *Store) appliedVersions(ctx context.Context) (map[int]bool, error) {
 }
 
 func (s *Store) applyMigration(ctx context.Context, m migration) error {
+	// The pragma is ignored inside a transaction. The pool holds one
+	// connection, so it applies to the transaction below.
+	if m.noForeignKeys {
+		if _, err := s.db.ExecContext(ctx, `PRAGMA foreign_keys=OFF`); err != nil {
+			return fmt.Errorf("disable foreign keys: %w", err)
+		}
+		defer s.db.ExecContext(ctx, `PRAGMA foreign_keys=ON`)
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin migration %d: %w", m.version, err)

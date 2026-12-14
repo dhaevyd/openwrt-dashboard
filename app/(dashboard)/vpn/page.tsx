@@ -84,7 +84,7 @@ export default async function VpnPage() {
         <div>
           <h1 className="text-2xl font-semibold">VPN</h1>
           <p className="text-sm text-[var(--foreground-muted)] mt-0.5">
-            WireGuard tunnels · per-device policy routing · pbr
+            WireGuard and OpenVPN tunnels · per-device policy routing · pbr
           </p>
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">

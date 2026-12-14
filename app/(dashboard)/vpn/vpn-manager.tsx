@@ -32,6 +32,8 @@ export type ProfileView = {
   mtu?: number;
   public_key?: string;
   peers: PeerView[];
+  remotes?: string[];
+  needs_auth?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -91,6 +93,20 @@ function fmtHandshake(epoch: number): { label: string; variant: "success" | "war
     diff < 60 ? `${diff}s ago` : diff < 3600 ? `${Math.floor(diff / 60)} min ago` : `${Math.floor(diff / 3600)}h ago`;
   const mins = diff / 60;
   return { label, variant: mins > 10 ? "danger" : mins > 3 ? "warning" : "success" };
+}
+
+type Protocol = "wireguard" | "openvpn";
+
+// Mirrors the daemon's detection so the modal can adapt as soon as a file lands.
+function detectProtocol(config: string): Protocol | null {
+  if (/^\s*\[Interface\]/im.test(config)) return "wireguard";
+  if (/^\s*(--)?(client\s*$|remote\s+\S|<connection>)/m.test(config)) return "openvpn";
+  return null;
+}
+
+// True when the .ovpn asks for a login that it does not carry itself.
+function needsLogin(config: string): boolean {
+  return /^\s*(--)?auth-user-pass\b/m.test(config) && !/^\s*<auth-user-pass>/m.test(config);
 }
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -231,7 +247,8 @@ export function VpnManager({
 }) {
   const router = useRouter();
   const askPassword = usePasswordPrompt();
-  const readyProviders = providers.filter((p) => p.tunnel_ready !== false && (!p.protocol || p.protocol === "wireguard"));
+  const providersFor = (protocol: string) =>
+    providers.filter((p) => p.tunnel_ready !== false && (!p.protocol || p.protocol === protocol));
 
   const [profiles, setProfiles] = useState(initialProfiles);
   const [connections, setConnections] = useState<Record<string, ConnectionView>>(
@@ -243,14 +260,14 @@ export function VpnManager({
   const [busy, setBusy] = useState<string | null>(null);
 
   const [showImport, setShowImport] = useState(false);
-  const [importForm, setImportForm] = useState({ name: "", config: "", provider: "" });
+  const [importForm, setImportForm] = useState({ name: "", config: "", provider: "", username: "", password: "" });
   const [uploading, setUploading] = useState(false);
 
   const [editProfile, setEditProfile] = useState<ProfileView | null>(null);
   const [editForm, setEditForm] = useState({
     name: "", provider: "", config: "", addresses: "", listenPort: "",
     dns: "", mtu: "", peerPublicKey: "", peerEndpoint: "", allowedIPs: "",
-    keepalive: "", hasPsk: false, psk: "",
+    keepalive: "", hasPsk: false, psk: "", username: "", password: "",
   });
   const [editUploading, setEditUploading] = useState(false);
 
@@ -475,7 +492,7 @@ export function VpnManager({
   });
 
   const removeTunnel = async (id: string, name: string, iface: string) => {
-    if (!confirm(`Delete tunnel "${name}"?\n\nThis will also remove the WireGuard interface "${iface}" from the router, along with its routes, ip rules, and firewall zone.\n\nThis cannot be undone.`)) return;
+    if (!confirm(`Delete tunnel "${name}"?\n\nThis will also remove the VPN interface "${iface}" from the router, along with its routes, ip rules, and firewall zone.\n\nThis cannot be undone.`)) return;
     let dashboardPassword: string | undefined;
     if (requireDashboardAuth) {
       const pw = await askPassword({
@@ -525,6 +542,8 @@ export function VpnManager({
       keepalive: peer?.persistent_keepalive ? String(peer.persistent_keepalive) : "",
       hasPsk: Boolean(peer?.has_preshared_key),
       psk: "",
+      username: "",
+      password: "",
     });
   }
 
@@ -533,7 +552,7 @@ export function VpnManager({
     setEditUploading(true);
     try {
       const text = await file.text();
-      if (!/\[Interface\]/i.test(text)) throw new Error("No [Interface] section — not a WireGuard config");
+      if (detectProtocol(text) !== editProfile?.protocol) throw new Error(`That file is not a ${editProfile?.protocol} config`);
       setEditForm((f) => ({ ...f, config: text }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -546,12 +565,19 @@ export function VpnManager({
       if (!editForm.name.trim()) throw new Error("Tunnel name is required");
       const split = (v: string) => v.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
       const replaceConfig = editForm.config.trim();
+      const isOvpn = editProfile.protocol === "openvpn";
       await api(`profiles/${editProfile.id}`, {
         method: "PATCH",
         body: JSON.stringify({
           name: editForm.name.trim(),
           ...(editForm.provider ? { provider: editForm.provider } : {}),
-          ...(replaceConfig
+          ...(isOvpn
+            ? {
+                ...(replaceConfig ? { config: editForm.config } : {}),
+                username: editForm.username,
+                password: editForm.password,
+              }
+            : replaceConfig
             ? { config: editForm.config }
             : {
                 wireguard: {
@@ -581,26 +607,35 @@ export function VpnManager({
     setUploading(true);
     try {
       const text = await file.text();
-      if (!/\[Interface\]/i.test(text)) throw new Error("That file does not look like a WireGuard config (no [Interface] section)");
-      setImportForm((f) => ({ ...f, name: f.name.trim() || file.name.replace(/\.(conf|txt)$/i, ""), config: text }));
+      if (!detectProtocol(text)) throw new Error("That file is neither a WireGuard config nor an OpenVPN profile");
+      setImportForm((f) => ({ ...f, name: f.name.trim() || file.name.replace(/\.(conf|ovpn|txt)$/i, ""), config: text }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally { setUploading(false); }
   }
 
+  const importProtocol = detectProtocol(importForm.config);
+  const importProviders = providersFor(importProtocol ?? "wireguard");
+  // Never send a provider left over from a config of the other protocol.
+  const importProvider = importProviders.find((p) => p.label === importForm.provider)?.label ?? importProviders[0]?.label ?? "";
+  const importNeedsLogin = importProtocol === "openvpn" && needsLogin(importForm.config);
+
   const importTunnel = () =>
     withBusy("import", async () => {
-      if (!importForm.name.trim() || !importForm.config.trim()) throw new Error("name and WireGuard config are required");
+      if (!importForm.name.trim() || !importForm.config.trim()) throw new Error("name and config are required");
+      if (!importProtocol) throw new Error("Config is neither WireGuard nor OpenVPN");
+      if (importNeedsLogin && (!importForm.username || !importForm.password)) throw new Error("This profile needs a username and password");
       await api("profiles", {
         method: "POST",
         body: JSON.stringify({
           name: importForm.name.trim(),
-          protocol: "wireguard",
-          ...(importForm.provider ? { provider: importForm.provider } : {}),
+          protocol: importProtocol,
+          ...(importProvider ? { provider: importProvider } : {}),
           config: importForm.config,
+          ...(importNeedsLogin ? { username: importForm.username, password: importForm.password } : {}),
         }),
       });
-      setImportForm({ name: "", config: "", provider: "" });
+      setImportForm({ name: "", config: "", provider: "", username: "", password: "" });
       setShowImport(false);
       await loadAll();
       router.refresh();
@@ -744,7 +779,7 @@ export function VpnManager({
       <div className="sm:hidden space-y-3">
         {profiles.length === 0 && (
           <Card className="px-4 py-10 text-center text-sm text-[var(--foreground-muted)]">
-            No tunnels yet — import a WireGuard <span className="font-mono text-xs">.conf</span> to get started.
+            No tunnels yet — import a WireGuard <span className="font-mono text-xs">.conf</span> or OpenVPN <span className="font-mono text-xs">.ovpn</span> to get started.
           </Card>
         )}
         {profiles.map((p) => {
@@ -755,7 +790,7 @@ export function VpnManager({
                 <div className="min-w-0">
                   <div className="font-medium truncate">{p.name}</div>
                   <div className="text-[11px] text-[var(--foreground-muted)] font-mono mt-0.5 truncate">
-                    {p.interface} · {p.addresses[0]}{p.mtu ? ` · MTU ${p.mtu}` : ""}
+                    {p.interface} · {p.addresses[0] ?? p.remotes?.[0]}{p.mtu ? ` · MTU ${p.mtu}` : ""}
                   </div>
                   {conn?.last_error && <div className="text-[11px] text-red-400 mt-0.5">{conn.last_error}</div>}
                 </div>
@@ -777,7 +812,7 @@ export function VpnManager({
                   <Badge variant="muted"><Clock className="w-3 h-3 mr-1" />{Math.floor(conn.uptime_seconds / 60)}m</Badge>
                 ) : null}
                 {rollback?.profileId === p.id && <Badge variant="warning"><Timer className="w-3 h-3 mr-1" />{rollbackSecs}s</Badge>}
-                {up && <Badge variant={hs.variant}><Clock className="w-3 h-3 mr-1" />{hs.label}</Badge>}
+                {up && p.protocol === "wireguard" && <Badge variant={hs.variant}><Clock className="w-3 h-3 mr-1" />{hs.label}</Badge>}
               </div>
               <div className="flex items-center gap-1.5 flex-wrap">
                 <DeviceChips assignedPolicies={assignedPolicies} profileId={p.id} />
@@ -810,7 +845,7 @@ export function VpnManager({
             {profiles.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-4 py-10 text-center text-sm text-[var(--foreground-muted)]">
-                  No tunnels yet — import a WireGuard <span className="font-mono text-xs">.conf</span> to get started.
+                  No tunnels yet — import a WireGuard <span className="font-mono text-xs">.conf</span> or OpenVPN <span className="font-mono text-xs">.ovpn</span> to get started.
                 </td>
               </tr>
             )}
@@ -821,7 +856,7 @@ export function VpnManager({
                   <td className="px-4 py-3">
                     <div className="font-medium">{p.name}</div>
                     <div className="text-[11px] text-[var(--foreground-muted)] font-mono mt-0.5">
-                      {p.interface} · {p.addresses[0]}{p.mtu ? ` · MTU ${p.mtu}` : ""}
+                      {p.interface} · {p.addresses[0] ?? p.remotes?.[0]}{p.mtu ? ` · MTU ${p.mtu}` : ""}
                     </div>
                     {conn?.last_error && <div className="text-[11px] text-red-400 mt-0.5">{conn.last_error}</div>}
                   </td>
@@ -838,7 +873,8 @@ export function VpnManager({
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    <Badge variant={up ? hs.variant : "muted"}>{up ? hs.label : "—"}</Badge>
+                    {/* OpenVPN exposes no handshake time */}
+                    <Badge variant={up && p.protocol === "wireguard" ? hs.variant : "muted"}>{up && p.protocol === "wireguard" ? hs.label : "—"}</Badge>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -972,7 +1008,7 @@ export function VpnManager({
           onClose={() => setShowImport(false)}
         >
           <div className="flex items-center justify-between px-5 pt-5 pb-3 shrink-0">
-            <h3 className="text-base font-semibold">Import WireGuard tunnel</h3>
+            <h3 className="text-base font-semibold">Import {importProtocol === "openvpn" ? "OpenVPN " : importProtocol ? "WireGuard " : ""}tunnel</h3>
             <button onClick={() => setShowImport(false)} className="text-[var(--foreground-muted)] hover:text-[var(--foreground)]">
               <X className="w-4 h-4" />
             </button>
@@ -985,9 +1021,9 @@ export function VpnManager({
             <div>
               <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider block mb-1">Provider</label>
               <div className="relative">
-                <select value={importForm.provider} onChange={(e) => setImportForm((f) => ({ ...f, provider: e.target.value }))} className={selectBase}>
-                  {readyProviders.length === 0 && <option value="">no tunnel-ready provider</option>}
-                  {readyProviders.map((p) => <option key={p.id} value={p.label}>{p.label}</option>)}
+                <select value={importProvider} onChange={(e) => setImportForm((f) => ({ ...f, provider: e.target.value }))} className={selectBase}>
+                  {importProviders.length === 0 && <option value="">none (plain config)</option>}
+                  {importProviders.map((p) => <option key={p.id} value={p.label}>{p.label}</option>)}
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--foreground-muted)]" />
               </div>
@@ -1004,11 +1040,11 @@ export function VpnManager({
             </div>
             <div>
               <div className="flex items-center justify-between gap-2 mb-1">
-                <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">WireGuard config (.conf)</label>
+                <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Config (.conf or .ovpn)</label>
                 <label className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 cursor-pointer transition-colors shrink-0">
                   <Upload className="w-3.5 h-3.5" />
-                  {uploading ? "reading…" : "upload .conf"}
-                  <input type="file" accept=".conf,.txt,text/plain" className="hidden" onChange={(e) => void handleImportFile(e.target.files?.[0])} />
+                  {uploading ? "reading…" : "upload file"}
+                  <input type="file" accept=".conf,.ovpn,.txt,text/plain" className="hidden" onChange={(e) => void handleImportFile(e.target.files?.[0])} />
                 </label>
               </div>
               <textarea
@@ -1016,11 +1052,23 @@ export function VpnManager({
                 onChange={(e) => setImportForm((f) => ({ ...f, config: e.target.value }))}
                 rows={8}
                 spellCheck={false}
-                placeholder={"[Interface]\nPrivateKey = ...\nAddress = ...\n\n[Peer]\nPublicKey = ...\nEndpoint = host:port\nAllowedIPs = ..."}
+                placeholder={"[Interface]\nPrivateKey = ...\nAddress = ...\n\n[Peer]\nPublicKey = ...\nEndpoint = host:port\nAllowedIPs = ...\n\n— or paste an OpenVPN .ovpn profile —"}
                 className={inputMonoCls + " resize-none"}
               />
               <p className="text-[11px] text-[var(--foreground-muted)] mt-1">Keys are encrypted at rest and never returned by the API.</p>
             </div>
+            {importNeedsLogin && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-2">
+                <div>
+                  <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider block mb-1">VPN username</label>
+                  <input autoComplete="off" value={importForm.username} onChange={(e) => setImportForm((f) => ({ ...f, username: e.target.value }))} className={inputCls} />
+                </div>
+                <div>
+                  <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider block mb-1">VPN password</label>
+                  <input type="password" autoComplete="new-password" value={importForm.password} onChange={(e) => setImportForm((f) => ({ ...f, password: e.target.value }))} className={inputCls} />
+                </div>
+              </div>
+            )}
           </div>
           <div className="px-5 py-4 shrink-0 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t border-[var(--border)]">
             <button onClick={() => setShowImport(false)} className="text-sm px-4 py-2.5 rounded-lg border border-[var(--border)] text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition-colors">
@@ -1048,9 +1096,9 @@ export function VpnManager({
                 <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider block mb-1">Provider</label>
                 <div className="relative">
                   <select value={editForm.provider} onChange={(e) => setEditForm((f) => ({ ...f, provider: e.target.value }))} className={selectBase}>
-                    {readyProviders.length === 0 && <option value="">no tunnel-ready provider</option>}
-                    {readyProviders.map((p) => <option key={p.id} value={p.label}>{p.label}</option>)}
-                    {editForm.provider && !readyProviders.find((p) => p.label === editForm.provider) && (
+                    {providersFor(editProfile.protocol).length === 0 && <option value="">no tunnel-ready provider</option>}
+                    {providersFor(editProfile.protocol).map((p) => <option key={p.id} value={p.label}>{p.label}</option>)}
+                    {editForm.provider && !providersFor(editProfile.protocol).find((p) => p.label === editForm.provider) && (
                       <option value={editForm.provider}>{editForm.provider}</option>
                     )}
                   </select>
@@ -1063,6 +1111,26 @@ export function VpnManager({
               </div>
             </div>
 
+            {editProfile.protocol === "openvpn" && (
+              <div className="rounded-xl border border-[var(--border)] p-3 space-y-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-indigo-400">OpenVPN</p>
+                <p className="text-xs font-mono text-[var(--foreground-muted)] break-all">{(editProfile.remotes ?? []).join(", ")}</p>
+                {editProfile.needs_auth && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs text-[var(--foreground-muted)] block mb-1">Username (blank keeps current)</label>
+                      <input autoComplete="off" value={editForm.username} onChange={(e) => setEditForm((f) => ({ ...f, username: e.target.value }))} className={inputCls} />
+                    </div>
+                    <div>
+                      <label className="text-xs text-[var(--foreground-muted)] block mb-1">Password (blank keeps current)</label>
+                      <input type="password" autoComplete="new-password" value={editForm.password} onChange={(e) => setEditForm((f) => ({ ...f, password: e.target.value }))} className={inputCls} />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {editProfile.protocol === "wireguard" && (<>
             {/* Interface section */}
             <div className="rounded-xl border border-[var(--border)] p-3 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-indigo-400">Interface</p>
@@ -1133,15 +1201,17 @@ export function VpnManager({
               </div>
             </div>
 
+            </>)}
+
             <details className="pb-1">
-              <summary className="text-xs text-[var(--foreground-muted)] cursor-pointer hover:text-[var(--foreground)]">Advanced: replace full config</summary>
+              <summary className="text-xs text-[var(--foreground-muted)] cursor-pointer hover:text-[var(--foreground)]">Replace full config</summary>
               <div className="mt-2 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">WireGuard config (.conf)</label>
+                  <label className="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">{editProfile.protocol === "openvpn" ? "OpenVPN profile (.ovpn)" : "WireGuard config (.conf)"}</label>
                   <label className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 cursor-pointer transition-colors shrink-0">
                     <Upload className="w-3.5 h-3.5" />
-                    {editUploading ? "reading…" : "upload new .conf"}
-                    <input type="file" accept=".conf,.txt,text/plain" className="hidden" onChange={(e) => void handleEditFile(e.target.files?.[0])} />
+                    {editUploading ? "reading…" : "upload new file"}
+                    <input type="file" accept=".conf,.ovpn,.txt,text/plain" className="hidden" onChange={(e) => void handleEditFile(e.target.files?.[0])} />
                   </label>
                 </div>
                 <textarea
@@ -1149,10 +1219,10 @@ export function VpnManager({
                   onChange={(e) => setEditForm((f) => ({ ...f, config: e.target.value }))}
                   rows={6}
                   spellCheck={false}
-                  placeholder={"Leave empty to use the fields above.\n\n[Interface]\nPrivateKey = ...\n\n[Peer]\nPublicKey = ..."}
+                  placeholder={"Leave empty to keep the current config."}
                   className={inputMonoCls + " resize-none"}
                 />
-                <p className="text-[11px] text-[var(--foreground-muted)]">If filled, this replaces the structured fields above.</p>
+                <p className="text-[11px] text-[var(--foreground-muted)]">If filled, this replaces the current config.</p>
               </div>
             </details>
           </div>

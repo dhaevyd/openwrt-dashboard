@@ -27,8 +27,8 @@ func TestOpenMigratesAndBacksUp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SchemaVersion: %v", err)
 	}
-	if ver != 4 {
-		t.Fatalf("schema version = %d, want 4", ver)
+	if ver != 5 {
+		t.Fatalf("schema version = %d, want 5", ver)
 	}
 
 	for _, table := range []string{"profiles", "connections", "policies", "events", "meta"} {
@@ -81,8 +81,8 @@ func TestMigrationIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SchemaVersion: %v", err)
 	}
-	if ver != 4 {
-		t.Fatalf("schema version after reopen = %d, want 4", ver)
+	if ver != 5 {
+		t.Fatalf("schema version after reopen = %d, want 5", ver)
 	}
 }
 

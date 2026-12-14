@@ -51,9 +51,9 @@ var all = []Provider{
 	},
 	adapter{
 		name:        "openvpn",
-		description: "OpenVPN profile (.ovpn) — driver not implemented yet",
+		description: "Plain OpenVPN profile (.ovpn) you import yourself",
 		protocol:    "openvpn",
-		tunnelReady: false,
+		tunnelReady: true,
 		caps:        Capabilities{ConfigImport: true},
 	},
 	adapter{

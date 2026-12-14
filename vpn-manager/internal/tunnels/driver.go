@@ -5,6 +5,7 @@ package tunnels
 import (
 	"context"
 
+	"github.com/dhaevyd/vpn-manager/internal/openvpn"
 	"github.com/dhaevyd/vpn-manager/internal/wireguard"
 )
 
@@ -13,7 +14,8 @@ type Profile struct {
 	ID       string
 	Name     string
 	Protocol string
-	WG       wireguard.Config
+	WG       wireguard.Config // set when Protocol is wireguard
+	OVPN     openvpn.Config   // set when Protocol is openvpn
 }
 
 // Status is the live state of one tunnel interface.

@@ -28,7 +28,7 @@ define Package/vpn-manager
   SUBMENU:=VPN
   TITLE:=d4rknetwork VPN Manager (WireGuard tunnels + pbr policy routing)
   URL:=https://github.com/dhaevyd/vpn-manager
-  DEPENDS:=$(GO_ARCH_DEPENDS) +kmod-wireguard +wireguard-tools +pbr
+  DEPENDS:=$(GO_ARCH_DEPENDS) +kmod-wireguard +wireguard-tools +openvpn-openssl +pbr
 endef
 
 define Package/vpn-manager/description
