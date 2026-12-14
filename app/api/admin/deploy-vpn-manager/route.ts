@@ -122,15 +122,23 @@ export async function POST() {
 
     await ensureAgentConfig(output);
 
-    // OpenVPN tunnels need the router package; WireGuard works without it.
-    const ovpn = await runRouterCommand("test -x /etc/init.d/openvpn && echo present || echo missing", 15_000);
-    if (ovpn.stdout.includes("missing")) {
-      output.push(`[${ts()}] ⚠ OpenVPN not installed on the router — run \`apk add openvpn-openssl\` to use .ovpn tunnels`);
-    }
-
     output.push(`[${ts()}] Installing v${version} from dashboard image…`);
     const routerArch = process.env.ROUTER_ARCH || "armv7";
     await run("sh", [path.join(AGENT_DIR, "scripts", "deploy.sh"), `bin/vpn-manager-${routerArch}`], AGENT_DIR, sshEnv);
+
+    // The agent installs its own router packages (WireGuard, OpenVPN, pbr).
+    output.push(`[${ts()}] Checking router dependencies…`);
+    // A failed install (router offline, no space) must not leave the agent stopped.
+    try {
+      const deps = await runRouterCommand("/usr/sbin/vpn-manager -install-deps 2>&1", 300_000);
+      output.push(...deps.stdout.split("\n").filter(Boolean).map((l) => `[out] ${l}`));
+      if (/installed:.*wireguard-tools/.test(deps.stdout)) {
+        output.push(`[${ts()}] ⚠ WireGuard was just installed — reboot the router once before connecting a WireGuard tunnel`);
+      }
+    } catch (e) {
+      const detail = (e as { stdout?: string }).stdout?.trim() || (e instanceof Error ? e.message : String(e));
+      output.push(`[${ts()}] ⚠ Dependency install failed: ${detail}`);
+    }
 
     output.push(`[${ts()}] Starting vpn-manager service…`);
     await runRouterCommand(

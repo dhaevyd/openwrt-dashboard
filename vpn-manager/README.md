@@ -26,8 +26,8 @@ Shipped milestones:
 - Events (SSE) and provider capability registry; dashboard `/vpn` page with
   tunnel controls and a routing policy editor
 
-OpenVPN: upload a client `.ovpn` with inline certificates. Needs
-`apk add openvpn-openssl` on the router.
+OpenVPN: upload a client `.ovpn` with inline certificates. The agent
+installs its router packages itself when deployed.
 
 Not implemented: provider login adapters
 (Proton/Windscribe), `apk` package build not run end-to-end yet.

@@ -99,7 +99,7 @@ func (d *OVPNDriver) Prepare(ctx context.Context, p Profile) (string, error) {
 // Connect prepares the profile, starts OpenVPN and waits for an address.
 func (d *OVPNDriver) Connect(ctx context.Context, p Profile) (string, error) {
 	if _, err := os.Stat(ovpnInit); err != nil && d.ConfigDir == "/etc/openvpn/vpn-manager" {
-		return "", fmt.Errorf("OpenVPN is not installed on the router: run `apk add openvpn-openssl`")
+		return "", fmt.Errorf("OpenVPN is not installed on the router: redeploy the agent from the dashboard to install it")
 	}
 	iface := InterfaceName(p.Name)
 	_, _ = commandRunner(ctx, ovpnInit, "stop", iface)

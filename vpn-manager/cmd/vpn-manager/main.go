@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/dhaevyd/vpn-manager/internal/api"
 	"github.com/dhaevyd/vpn-manager/internal/config"
+	"github.com/dhaevyd/vpn-manager/internal/deps"
 	"github.com/dhaevyd/vpn-manager/internal/logging"
 	"github.com/dhaevyd/vpn-manager/internal/providers"
 	"github.com/dhaevyd/vpn-manager/internal/recovery"
@@ -38,11 +40,27 @@ func run() error {
 	var (
 		configPath  = flag.String("config", "/etc/vpn-manager/config.json", "path to config.json")
 		showVersion = flag.Bool("version", false, "print version and exit")
+		installDeps = flag.Bool("install-deps", false, "install missing router packages and exit")
 	)
 	flag.Parse()
 
 	if *showVersion {
 		fmt.Println(version)
+		return nil
+	}
+
+	if *installDeps {
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+		defer cancel()
+		added, err := deps.System().Ensure(ctx)
+		if err != nil {
+			return fmt.Errorf("install dependencies: %w", err)
+		}
+		if len(added) == 0 {
+			fmt.Println("dependencies already installed")
+			return nil
+		}
+		fmt.Println("installed:", strings.Join(added, " "))
 		return nil
 	}
 
@@ -104,6 +122,16 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	// Covers manual deploys and firmware upgrades that drop packages. A failure
+	// (no WAN yet) must not stop the daemon.
+	depCtx, depCancel := context.WithTimeout(ctx, 2*time.Minute)
+	if added, derr := deps.System().Ensure(depCtx); derr != nil {
+		log.Warn("install dependencies", "err", derr.Error())
+	} else if len(added) > 0 {
+		log.Info("installed dependencies", "packages", strings.Join(added, " "))
+	}
+	depCancel()
+
 	manager := tunnels.NewManager(store, box, log)
 	manager.SetRecoveryDir(cfg.Storage.InternalDir)
 	routingMgr := routing.NewManager(store, log, "wan", cfg.Storage.DataDir, cfg.Storage.InternalDir)
