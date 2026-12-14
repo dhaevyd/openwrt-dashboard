@@ -245,3 +245,15 @@ Traefik) and don't publish port 3000 directly.
 | `VPN_DATA_DIR` in `.env` differs from the path in `/etc/vpn-manager/config.json` | Make `.env` match the `data_dir` value in that file before you use **Clean reset**. |
 | Login stopped working after editing `.env` | Changing `DASHBOARD_USER` or `DASHBOARD_PASS` in `.env` overwrites the stored login on the next start. Use the new values. |
 | **Clean reset** | Deletes the agent, its config, all tunnels, profiles, policies, secrets and managed firewall and pbr config, plus the `VPN_DATA_DIR` directory. It cannot be undone. Use it only for a full start-over. |
+## UniFi (read-only)
+
+The dashboard detects a UniFi console at `ROUTER_URL` and shows read-only
+Overview, Clients, Network and WiFi pages. Nothing is installed on the console.
+It has not been tested against real hardware.
+
+| Variable | Notes |
+| --- | --- |
+| `UNIFI_API_KEY` | Required. Created in UniFi Network under Integrations. |
+| `UNIFI_SITE` | Optional site name. Defaults to `default`. |
+| `UNIFI_VERIFY_TLS` | `true` to verify the certificate. Off by default because consoles use self-signed certificates. |
+| `ROUTER_TYPE` | `openwrt` or `unifi` to skip detection. |

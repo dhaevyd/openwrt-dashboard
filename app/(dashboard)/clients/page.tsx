@@ -1,3 +1,5 @@
+import { getPlatform } from "@/lib/platform";
+import { UnifiClients } from "../unifi-views";
 import { ubus } from "@/lib/router";
 import { getDashboardSettings } from "@/lib/settings";
 import { ClientsTable } from "./clients-table";
@@ -122,6 +124,8 @@ async function getHostHints(): Promise<Map<string, HostHint>> {
 }
 
 export default async function ClientsPage() {
+  if ((await getPlatform()) === "unifi") return <UnifiClients />;
+
   const [dynamic, statics, hints, routerMap, overrides, assoc1, assoc2] = await Promise.all([
     getDynamicLeases(),
     getStaticLeases(),

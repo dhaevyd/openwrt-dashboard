@@ -1,4 +1,5 @@
 import { log } from "./logger";
+import { getPlatform } from "./platform";
 import { getRouterPassword } from "./router-credentials";
 
 const ROUTER_USER = process.env.ROUTER_USER || "root";
@@ -89,6 +90,8 @@ const UBUS_ERRORS: Record<number, string> = {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function ubus(object: string, method: string, params: Record<string, unknown> = {}): Promise<any> {
+  // Never send the router password to a console that does not speak ubus.
+  if ((await getPlatform()) === "unifi") throw new Error("Not available on UniFi yet");
   const t0 = Date.now();
   let data = await ubusCall(object, method, params);
   // rpcd drops every session when it restarts — re-login once and retry

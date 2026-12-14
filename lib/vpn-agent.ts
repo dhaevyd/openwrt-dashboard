@@ -1,3 +1,4 @@
+import { getPlatform } from "./platform";
 // Shared VPN agent lifecycle helpers.
 //
 // The dashboard is the control plane: it derives the router SSH target from the
@@ -86,6 +87,8 @@ export async function runRouterCommand(
   stdin?: string,
 ): Promise<{ stdout: string; stderr: string }> {
   if (!routerHost()) throw new Error("ROUTER_URL is not set");
+  // These are OpenWrt commands, and the router password must not go elsewhere.
+  if ((await getPlatform()) !== "openwrt") throw new Error("Not available on UniFi yet");
   const pass = await getRouterPassword();
   const binary = pass ? "sshpass" : "ssh";
   const args = pass ? ["-e", "ssh", ...sshArgs(remoteCommand)] : sshArgs(remoteCommand);

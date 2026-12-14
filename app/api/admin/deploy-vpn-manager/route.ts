@@ -1,3 +1,4 @@
+import { getPlatform } from "@/lib/platform";
 import { NextRequest, NextResponse } from "next/server";
 import { execFile } from "child_process";
 import { existsSync } from "fs";
@@ -71,6 +72,11 @@ async function ensureAgentConfig(output: string[]): Promise<void> {
 // the router and no manual copy step is involved: the dashboard streams the
 // binary + init script over SSH and restarts the procd service.
 export async function POST() {
+  // The agent is OpenWrt software; never push it to another router OS.
+  if ((await getPlatform()) !== "openwrt") {
+    return NextResponse.json({ ok: false, error: "The agent only installs on OpenWrt", output: ["The agent only installs on OpenWrt"] }, { status: 400 });
+  }
+
   const output: string[] = [];
   const version = expectedAgentVersion();
 
@@ -194,6 +200,11 @@ export async function POST() {
 // Remove the deployed agent. Keeps /etc/vpn-manager/config.json and the data
 // dir so a redeploy keeps profiles, secrets and policies.
 export async function DELETE(req: NextRequest) {
+  // The agent is OpenWrt software; never push it to another router OS.
+  if ((await getPlatform()) !== "openwrt") {
+    return NextResponse.json({ ok: false, error: "The agent only installs on OpenWrt", output: ["The agent only installs on OpenWrt"] }, { status: 400 });
+  }
+
   if (!(await requireDashboardPassword(req.headers.get("x-dashboard-password")))) {
     return NextResponse.json({ error: "Dashboard password required to remove the agent" }, { status: 403 });
   }

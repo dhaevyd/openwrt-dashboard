@@ -1,3 +1,4 @@
+import { getPlatform } from "@/lib/platform";
 import { VpnManager, type ConnectionView, type ProfileView } from "./vpn-manager";
 import { type DeviceView, type PolicyView, type RoutingStatus } from "./routing-panel";
 import { ProvidersPanel, type ProviderAccount, type ProviderAdapter } from "./providers-panel";
@@ -48,6 +49,8 @@ async function daemon<T>(path: string, fallback: T): Promise<{ data: T; error?: 
 }
 
 export default async function VpnPage() {
+  if ((await getPlatform()) === "unifi") return <p className="text-sm text-[var(--foreground-muted)]">VPN management is not available on UniFi yet.</p>;
+
   const [statusRes, profilesRes, connsRes, policiesRes, devicesRes, providersRes] = await Promise.all([
     daemon<DaemonStatus>("status", {}),
     daemon<{ profiles: ProfileView[] }>("profiles", { profiles: [] }),

@@ -46,17 +46,24 @@ const navGroups = [
   },
 ];
 
-const allHrefs = navGroups.flatMap((g) => g.items.map((i) => i.href));
+// Pages with a UniFi implementation.
+const UNIFI_PAGES = new Set(["/", "/clients", "/network", "/wifi", "/settings"]);
 
 export function Sidebar({
   routerName,
   routerAddress,
   authEnabled = true,
+  platform = "openwrt",
 }: {
   routerName: string;
   routerAddress: string;
   authEnabled?: boolean;
+  platform?: "openwrt" | "unifi";
 }) {
+  const groups = navGroups
+    .map((g) => ({ ...g, items: g.items.filter((i) => platform !== "unifi" || UNIFI_PAGES.has(i.href)) }))
+    .filter((g) => g.items.length > 0);
+  const allHrefs = groups.flatMap((g) => g.items.map((i) => i.href));
   const path = usePathname();
   const router = useRouter();
   const { theme, toggle } = useTheme();
@@ -93,7 +100,7 @@ export function Sidebar({
 
   const NavLinks = ({ onClick }: { onClick?: () => void }) => (
     <>
-      {navGroups.map((group) => (
+      {groups.map((group) => (
         <div key={group.label} className="mb-4 last:mb-0">
           <div className="px-3 pt-3 pb-2 text-[10px] font-semibold tracking-widest text-[var(--foreground-muted)] opacity-60">
             {group.label}
