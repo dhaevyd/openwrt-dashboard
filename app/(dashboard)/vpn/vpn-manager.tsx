@@ -1,4 +1,5 @@
 "use client";
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
@@ -135,43 +136,72 @@ function AddDeviceSelect({
   busy: string | null;
   onSelect: (mac: string, profileId: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  // Where the menu sits on screen. Null while closed.
+  const [place, setPlace] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const open = place !== null;
 
   useEffect(() => {
     if (!open) return;
+    const close = () => setPlace(null);
     function onDown(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!ref.current?.contains(t) && !menu.current?.contains(t)) close();
     }
+    // The menu is pinned to the screen, so close it if the page moves under it.
+    const onScroll = (e: Event) => { if (!menu.current?.contains(e.target as Node)) close(); };
     document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", close);
+    };
   }, [open]);
 
   if (availableDevices.length === 0) return null;
   const sorted = [...availableDevices].sort((a, b) => (a.hostname ?? a.mac).localeCompare(b.hostname ?? b.mac));
 
+  const toggle = () => {
+    if (open) return setPlace(null);
+    const box = ref.current!.getBoundingClientRect();
+    const below = window.innerHeight - box.bottom - 12;
+    const above = box.top - 12;
+    const up = below < 200 && above > below;
+    setPlace({
+      left: Math.max(8, Math.min(box.left, window.innerWidth - 268)),
+      ...(up ? { bottom: window.innerHeight - box.top + 4 } : { top: box.bottom + 4 }),
+      maxHeight: Math.min(288, up ? above : below),
+    });
+  };
+
   return (
-    <div className="relative" ref={ref}>
+    <div ref={ref}>
       <button
         disabled={!!busy}
-        onClick={() => setOpen(o => !o)}
-        className="text-xs border border-dashed border-[var(--border)] rounded-full px-2.5 py-0.5 pr-6 text-[var(--foreground-muted)] hover:border-blue-500 hover:text-blue-400 focus:outline-none cursor-pointer transition-colors disabled:opacity-40"
+        onClick={toggle}
+        aria-expanded={open}
+        className="relative text-xs border border-dashed border-[var(--border)] rounded-full px-2.5 py-0.5 pr-6 text-[var(--foreground-muted)] hover:border-blue-500 hover:text-blue-400 focus:outline-none cursor-pointer transition-colors disabled:opacity-40"
       >
         + Add device
         <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3" />
       </button>
-      {open && (
-        <div className="absolute left-0 z-50 mt-1 min-w-[180px] bg-[var(--surface)] border border-[var(--border)] rounded-lg shadow-lg overflow-hidden">
+      {/* Drawn on <body> so it can never stretch or shift the card it belongs to. */}
+      {place && createPortal(
+        <div ref={menu} style={place} className="fixed z-50 w-[260px] overflow-y-auto overscroll-contain bg-[var(--surface)] border border-[var(--border)] rounded-lg shadow-lg">
           {sorted.map((d) => (
             <button
               key={d.mac}
-              onClick={() => { setOpen(false); onSelect(d.mac, profileId); }}
-              className="w-full text-left px-3 py-2 text-xs hover:bg-white/5 transition-colors whitespace-nowrap"
+              onClick={() => { setPlace(null); onSelect(d.mac, profileId); }}
+              className="block w-full text-left px-3 py-2 text-xs hover:bg-white/5 transition-colors truncate"
             >
               {d.hostname ?? d.mac}{d.ip ? ` (${d.ip})` : ""}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

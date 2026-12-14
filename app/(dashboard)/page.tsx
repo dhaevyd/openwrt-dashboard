@@ -1,3 +1,4 @@
+import { getPresence } from "@/lib/presence";
 import { getPlatform } from "@/lib/platform";
 import { UnifiOverview } from "./unifi-views";
 
@@ -156,9 +157,16 @@ export default async function OverviewPage() {
         agStats,
         agRewrites,
         hints,
+        onlineCount: await onlineCount(hints),
         tempRaw,
         mountPoints,
       }}
     />
   );
+}
+
+async function onlineCount(hints: unknown): Promise<number | null> {
+  const ips = Object.values((hints ?? {}) as Record<string, { ipaddrs?: string[] }>).flatMap((h) => h.ipaddrs ?? []);
+  const presence = await getPresence(ips);
+  return presence.checked ? new Set([...presence.wifi, ...presence.online.keys()]).size : null;
 }

@@ -2,6 +2,7 @@ import { getPlatform } from "@/lib/platform";
 import { UnifiClients } from "../unifi-views";
 import { ubus } from "@/lib/router";
 import { getDashboardSettings } from "@/lib/settings";
+import { getPresence } from "@/lib/presence";
 import { ClientsTable } from "./clients-table";
 
 export type DeviceType =
@@ -11,23 +12,27 @@ export type DeviceType =
 export type RawClient = {
   mac: string; ip: string; hostname: string;
   wifi: boolean; isStatic: boolean; online: boolean;
+  leaseSeconds?: number;
   configId?: string;
   deviceType?: DeviceType;
 };
 
-async function getDynamicLeases(): Promise<Map<string, { ip: string; hostname: string }>> {
-  const map = new Map<string, { ip: string; hostname: string }>();
+type Lease = { ip: string; hostname: string; seconds?: number };
+
+async function getDynamicLeases(): Promise<Map<string, Lease>> {
+  const map = new Map<string, Lease>();
   const rpc = await ubus("luci-rpc", "getDHCPLeases", {}).catch(() => null);
   if (rpc?.dhcp_leases?.length) {
     for (const l of rpc.dhcp_leases)
-      map.set((l.macaddr ?? "").toLowerCase(), { ip: l.ipaddr, hostname: l.hostname });
+      map.set((l.macaddr ?? "").toLowerCase(), { ip: l.ipaddr, hostname: l.hostname, seconds: typeof l.expires === "number" ? l.expires : undefined });
     return map;
   }
   const raw = await ubus("file", "read", { path: "/tmp/dhcp.leases" }).catch(() => null);
   if (raw?.data) {
     for (const line of raw.data.trim().split("\n").filter(Boolean)) {
-      const [, mac, ip, hostname] = line.split(" ");
-      map.set(mac?.toLowerCase(), { ip, hostname: hostname === "*" ? ip : hostname });
+      const [expiry, mac, ip, hostname] = line.split(" ");
+      const seconds = Number(expiry) ? Math.max(0, Number(expiry) - Math.floor(Date.now() / 1000)) : undefined;
+      map.set(mac?.toLowerCase(), { ip, hostname: hostname === "*" ? ip : hostname, seconds });
     }
   }
   return map;
@@ -136,7 +141,13 @@ export default async function ClientsPage() {
     ubus("iwinfo", "assoclist", { device: "phy0-ap0" }).catch(() => null),
   ]);
 
-  const wifiMacs = new Set<string>();
+  const presence = await getPresence([
+    ...[...dynamic.values()].map((l) => l.ip),
+    ...statics.map((s) => s.ip),
+    ...[...hints.values()].flatMap((h) => h.ipaddrs ?? []),
+  ]);
+  const wifiMacs = new Set<string>(presence.wifi);
+  const isOnline = (mac: string) => wifiMacs.has(mac) || presence.online.has(mac);
   for (const assoc of [assoc1, assoc2])
     for (const r of assoc?.results ?? []) wifiMacs.add((r.mac ?? "").toLowerCase());
 
@@ -146,14 +157,14 @@ export default async function ClientsPage() {
   for (const s of statics) {
     const dyn = dynamic.get(s.mac);
     const hint = hints.get(s.mac);
-    const online = (hint?.ipaddrs?.length ?? 0) > 0 || dynamic.has(s.mac);
     clientMap.set(s.mac, {
       mac: s.mac,
-      ip: dyn?.ip ?? hint?.ipaddrs?.[0] ?? s.ip,
+      ip: presence.online.get(s.mac) ?? dyn?.ip ?? hint?.ipaddrs?.[0] ?? s.ip,
       hostname: dyn?.hostname ?? hint?.name ?? s.name,
       wifi: wifiMacs.has(s.mac),
       isStatic: true,
-      online,
+      online: isOnline(s.mac),
+      leaseSeconds: dyn?.seconds,
       configId: s.configId,
     });
   }
@@ -166,11 +177,12 @@ export default async function ClientsPage() {
     const hint = hints.get(mac);
     clientMap.set(mac, {
       mac,
-      ip: dyn?.ip ?? hint?.ipaddrs?.[0] ?? "",
+      ip: presence.online.get(mac) ?? dyn?.ip ?? hint?.ipaddrs?.[0] ?? "",
       hostname: dyn?.hostname ?? hint?.name ?? mac,
       wifi: wifiMacs.has(mac),
       isStatic: false,
-      online: (hint?.ipaddrs?.length ?? 0) > 0 || !!dyn,
+      online: isOnline(mac),
+      leaseSeconds: dyn?.seconds,
     });
   }
 
@@ -179,12 +191,14 @@ export default async function ClientsPage() {
     const entry = clientMap.get(mac);
     if (entry) {
       entry.hostname = label;
+      // The router itself answered us, so its interfaces are up.
+      if (label !== "Gateway") entry.online = true;
       entry.deviceType = label === "Gateway" ? "gateway" : "router";
     } else {
       // Interface exists but wasn't in ARP/DHCP — add it anyway
       clientMap.set(mac, {
         mac, ip: "", hostname: label,
-        wifi: false, isStatic: false, online: false,
+        wifi: false, isStatic: false, online: label !== "Gateway",
         deviceType: label === "Gateway" ? "gateway" : "router",
       });
     }
@@ -202,5 +216,5 @@ export default async function ClientsPage() {
   const clients = Array.from(clientMap.values())
     .sort((a, b) => Number(b.online) - Number(a.online) || a.hostname.localeCompare(b.hostname));
 
-  return <ClientsTable clients={clients} />;
+  return <ClientsTable clients={clients} presenceChecked={presence.checked} />;
 }

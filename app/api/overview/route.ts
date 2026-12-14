@@ -1,3 +1,4 @@
+import { getPresence } from "@/lib/presence";
 
 import { NextResponse } from "next/server";
 import { ubus, adguard } from "@/lib/router";
@@ -126,9 +127,16 @@ export async function GET() {
       agStats,
       agRewrites,
       hints,
+      onlineCount: await onlineCount(hints),
       tempRaw,
       mountPoints,
     },
     { headers: { "Cache-Control": "no-store" } },
   );
+}
+
+async function onlineCount(hints: unknown): Promise<number | null> {
+  const ips = Object.values((hints ?? {}) as Record<string, { ipaddrs?: string[] }>).flatMap((h) => h.ipaddrs ?? []);
+  const presence = await getPresence(ips);
+  return presence.checked ? new Set([...presence.wifi, ...presence.online.keys()]).size : null;
 }

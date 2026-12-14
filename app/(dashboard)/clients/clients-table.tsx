@@ -80,7 +80,7 @@ function DeviceIcon({ type, className }: { type: DeviceType; className?: string 
   }
 }
 
-type SortKey = "hostname" | "ip" | "mac" | "type" | "connection" | "status";
+type SortKey = "hostname" | "ip" | "mac" | "type" | "connection" | "status" | "lease";
 type SortDir = "asc" | "desc";
 
 function sortClients(clients: RawClient[], key: SortKey, dir: SortDir) {
@@ -94,6 +94,7 @@ function sortClients(clients: RawClient[], key: SortKey, dir: SortDir) {
     else if (key === "type") cmp = Number(a.isStatic) - Number(b.isStatic);
     else if (key === "connection") cmp = Number(a.wifi) - Number(b.wifi);
     else if (key === "status") cmp = Number(a.online) - Number(b.online);
+    else if (key === "lease") cmp = (a.leaseSeconds ?? -1) - (b.leaseSeconds ?? -1);
     return dir === "asc" ? cmp : -cmp;
   });
 }
@@ -385,7 +386,14 @@ function RowMenu({ client, onEdit, onDelete }: {
 // ── Main Table ────────────────────────────────────────────────────────────────
 const POLL_INTERVAL = 30_000;
 
-export function ClientsTable({ clients: initial }: { clients: RawClient[] }) {
+function fmtLease(seconds?: number) {
+  if (seconds == null) return "—";
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return h ? `${h}h ${m}m` : `${m}m`;
+}
+
+export function ClientsTable({ clients: initial, presenceChecked = true }: { clients: RawClient[]; presenceChecked?: boolean }) {
   const router = useRouter();
   const [clients, setClients] = useState(initial);
   const [sortKey, setSortKey] = useState<SortKey>("status");
@@ -446,6 +454,7 @@ export function ClientsTable({ clients: initial }: { clients: RawClient[] }) {
     { key: "type", label: "Reservation", hide: "hidden sm:table-cell" },
     { key: "connection", label: "Connection", hide: "hidden sm:table-cell" },
     { key: "status", label: "Status" },
+    { key: "lease", label: "Lease left", hide: "hidden sm:table-cell" },
   ];
 
   return (
@@ -454,7 +463,8 @@ export function ClientsTable({ clients: initial }: { clients: RawClient[] }) {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
           <div>
             <h1 className="text-2xl font-semibold">Clients</h1>
-            <p className="text-sm text-[var(--foreground-muted)] mt-0.5">Static reservations and active leases</p>
+            <p className="text-sm text-[var(--foreground-muted)] mt-0.5">Online is checked live. Lease time is how long the address stays held.</p>
+            {!presenceChecked && <p className="text-xs text-amber-400 mt-1">Could not reach the router over SSH, so only WiFi devices can show as online.</p>}
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <Badge variant="success"><Users className="w-3 h-3 mr-1" />{online} online</Badge>
@@ -514,8 +524,9 @@ export function ClientsTable({ clients: initial }: { clients: RawClient[] }) {
                       </Badge>
                     </td>
                     <td className="py-3 pr-6 hidden sm:table-cell">
+                      {/* An offline device has no current connection to name. */}
                       <Badge variant={c.wifi ? "accent" : "muted"}>
-                        {c.wifi ? "WiFi" : "Ethernet"}
+                        {c.wifi ? "WiFi" : c.online ? "Ethernet" : "—"}
                       </Badge>
                     </td>
                     <td className="py-3 pr-6">
@@ -526,6 +537,7 @@ export function ClientsTable({ clients: initial }: { clients: RawClient[] }) {
                         </span>
                       </div>
                     </td>
+                    <td className="py-3 pr-6 font-mono text-xs text-[var(--foreground-muted)] hidden sm:table-cell">{fmtLease(c.leaseSeconds)}</td>
                     <td className="py-3 pl-2">
                       <RowMenu
                         client={c}

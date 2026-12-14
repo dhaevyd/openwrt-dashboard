@@ -94,7 +94,9 @@ function deriveStats(d: OverviewData) {
   const memPct = Math.round((memUsed / memTotal) * 100);
   const load1 = ((info?.load?.[0] ?? 0) / 65536).toFixed(2);
 
-  const clientCount = d.hints
+  const clientCount = d.onlineCount != null
+    ? d.onlineCount
+    : d.hints
     ? Object.values(d.hints as Record<string, { ipaddrs?: string[] }>).filter(
         (h) => (h.ipaddrs?.length ?? 0) > 0,
       ).length
