@@ -399,7 +399,8 @@ export function ClientsTable({ clients: initial, presenceChecked = true }: { cli
   const [sortKey, setSortKey] = useState<SortKey>("status");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [editing, setEditing] = useState<RawClient | null>(null);
-  const [hideOffline, setHideOffline] = useState(false);
+  // Offline clients start hidden, unless the live check failed and "offline" can't be trusted.
+  const [hideOffline, setHideOffline] = useState(presenceChecked);
 
   // Sync local state when server re-fetches (after refresh)
   useEffect(() => { setClients(initial); }, [initial]);
@@ -479,7 +480,7 @@ export function ClientsTable({ clients: initial, presenceChecked = true }: { cli
                 }`}
               >
                 <Wifi className="w-3 h-3" />
-                {hideOffline ? "Show all" : `Hide offline (${offline})`}
+                {hideOffline ? `Show offline (${offline})` : "Hide offline"}
               </button>
             )}
           </div>
