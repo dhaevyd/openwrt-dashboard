@@ -1,4 +1,5 @@
 "use client";
+import { useEscape } from "@/lib/use-escape";
 import { useState } from "react";
 import { WifiOff, Wifi, RotateCcw, Search, Pencil, X, Lock, Unlock, Eye, EyeOff } from "lucide-react";
 
@@ -28,7 +29,9 @@ export function WifiActions({
   const [scanning, setScanning] = useState(false);
   const [scanResults, setScanResults] = useState<ScanResult[] | null>(null);
   const [showScan, setShowScan] = useState(false);
+  useEscape(showScan, () => setShowScan(false));
   const [showEdit, setShowEdit] = useState(false);
+  useEscape(showEdit, () => setShowEdit(false));
   const [saving, setSaving] = useState(false);
   const [editSsid, setEditSsid] = useState(initSsid);
   const [editKey, setEditKey] = useState("");

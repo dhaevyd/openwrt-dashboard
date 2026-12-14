@@ -1,4 +1,5 @@
 "use client";
+import { useEscape } from "@/lib/use-escape";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
@@ -92,10 +93,12 @@ export function ProvidersPanel({
   const [adapters, setAdapters] = useState(() => sortAdapters(initialAdapters));
   const [accounts, setAccounts] = useState(initialAccounts);
   const [open, setOpen] = useState(false);
+  useEscape(open, () => setOpen(false));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [form, setForm] = useState({ kind: "", label: "", username: "", password: "", notes: "" });
   const [editing, setEditing] = useState<ProviderAccount | null>(null);
+  useEscape(!!editing, () => setEditing(null));
   const [editForm, setEditForm] = useState({ label: "", notes: "", username: "", password: "" });
 
   const load = useCallback(async () => {

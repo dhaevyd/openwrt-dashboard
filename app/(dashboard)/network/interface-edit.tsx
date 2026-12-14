@@ -1,4 +1,5 @@
 "use client";
+import { useEscape } from "@/lib/use-escape";
 import { useState } from "react";
 import { Pencil, X } from "lucide-react";
 
@@ -19,6 +20,7 @@ const inputCls = "w-full bg-[var(--background)] border border-[var(--border)] ro
 
 export function InterfaceEdit({ iface }: { iface: InterfaceConfig }) {
   const [open, setOpen] = useState(false);
+  useEscape(open, () => setOpen(false));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [form, setForm] = useState({

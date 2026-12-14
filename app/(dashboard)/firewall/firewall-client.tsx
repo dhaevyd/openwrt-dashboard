@@ -1,4 +1,5 @@
 "use client";
+import { useEscape } from "@/lib/use-escape";
 
 import { useState } from "react";
 import { Plus, Trash2, X, Shield } from "lucide-react";
@@ -41,6 +42,7 @@ export function FirewallClient({ zones, rules: initialRules }: { zones: Zone[]; 
   const [tab, setTab] = useState<"zones" | "rules">("zones");
   const [rules, setRules] = useState(initialRules);
   const [showModal, setShowModal] = useState(false);
+  useEscape(showModal, () => setShowModal(false));
   const [deleting, setDeleting] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({

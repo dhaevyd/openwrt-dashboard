@@ -1,4 +1,5 @@
 "use client";
+import { useEscape } from "@/lib/use-escape";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { clsx } from "clsx";
 import {
@@ -276,6 +277,7 @@ export function FilesManager() {
     if (dialog?.kind === "edit" && dialog.content !== dialog.original && !window.confirm("Discard your changes?")) return;
     setDialog(null);
   };
+  useEscape(!!dialog, closeEditor);
 
   const crumbs = dir.split("/").filter(Boolean);
   const places = [{ path: "/", label: "Router", sub: "system, read-only", icon: Router },
@@ -420,7 +422,7 @@ export function FilesManager() {
       </div>
 
       {dialog && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onKeyDown={(e) => e.key === "Escape" && closeEditor()}>
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className={clsx("w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4",
             dialog.kind === "edit" || dialog.kind === "image" ? "max-w-4xl" : "max-w-sm")}>
             {dialog.kind === "name" && (

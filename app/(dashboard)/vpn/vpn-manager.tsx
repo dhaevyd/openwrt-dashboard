@@ -1,4 +1,5 @@
 "use client";
+import { useEscape } from "@/lib/use-escape";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -141,6 +142,7 @@ function AddDeviceSelect({
   const ref = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const open = place !== null;
+  useEscape(open, () => setPlace(null));
 
   useEffect(() => {
     if (!open) return;
@@ -237,6 +239,7 @@ const selectBase = "w-full appearance-none bg-[var(--background)] border border-
 
 // Modal shell — full-screen on mobile, centred card on sm+
 function Modal({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+  useEscape(true, onClose);
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4"
@@ -250,6 +253,7 @@ function Modal({ onClose, children }: { onClose: () => void; children: React.Rea
 }
 
 function ModalWide({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+  useEscape(true, onClose);
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4"

@@ -1,4 +1,5 @@
 "use client";
+import { useEscape } from "@/lib/use-escape";
 import { useState } from "react";
 import { Trash2, Plus, X, Route } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -26,6 +27,7 @@ export function RouteTable({ routes: initial }: { routes: StaticRoute[] }) {
 
   function openModal() { setForm(EMPTY); setError(""); setShowModal(true); }
   function closeModal() { setShowModal(false); setError(""); }
+  useEscape(showModal, closeModal);
 
   async function deleteRoute(id: string) {
     setLoading(id);

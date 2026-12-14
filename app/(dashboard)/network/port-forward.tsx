@@ -1,4 +1,5 @@
 "use client";
+import { useEscape } from "@/lib/use-escape";
 import { useState } from "react";
 import { Trash2, Plus, Pencil, Check, X, ArrowRightLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -108,6 +109,9 @@ export function PortForward({ rules: initial }: { rules: Rule[] }) {
     else setError(res.error ?? "Delete failed");
     setBusy(null);
   }
+
+  useEscape(showAdd, () => closeAdd());
+  useEscape(!!editingId, () => closeEdit());
 
   const RuleModal = ({ title, formVal, onChange, onSave, onClose, saveLabel, saving }: {
     title: string; formVal: FormState; onChange: (f: FormState) => void;

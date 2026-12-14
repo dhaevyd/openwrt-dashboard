@@ -1,4 +1,5 @@
 "use client";
+import { useEscape } from "@/lib/use-escape";
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -172,6 +173,8 @@ function EditModal({
       setSaving(false);
     }
   }
+
+  useEscape(true, onClose);
 
   return (
     <div

@@ -1,4 +1,5 @@
 "use client";
+import { useEscape } from "@/lib/use-escape";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -45,6 +46,7 @@ export function VpnAgentControls({ requireDashboardAuth = false }: { requireDash
   const [status, setStatus] = useState<AgentStatus | null>(null);
   const [busy, setBusy] = useState<AgentAction | null>(null);
   const [log, setLog] = useState<string[] | null>(null);
+  useEscape(!!log, () => setLog(null));
   const [action, setAction] = useState<AgentAction>("deploy");
   const [actionOk, setActionOk] = useState<boolean | null>(null);
 
