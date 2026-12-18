@@ -108,7 +108,7 @@ func TestCreateRejectsBadInput(t *testing.T) {
 	if _, err := mgr.Create(ctx, NewProfileInput{Name: "dup", Config: testConf(t)}); err == nil {
 		t.Error("expected duplicate name error")
 	}
-	if _, err := mgr.Create(ctx, NewProfileInput{Name: "y", Protocol: "openvpn", Config: testConf(t)}); err == nil {
+	if _, err := mgr.Create(ctx, NewProfileInput{Name: "y", Protocol: "l2tp", Config: testConf(t)}); err == nil {
 		t.Error("expected unsupported protocol error")
 	}
 }

@@ -92,6 +92,8 @@ type updateProfileRequest struct {
 	Provider  string                 `json:"provider"`
 	Protocol  string                 `json:"protocol"`
 	Config    string                 `json:"config"`
+	Username  string                 `json:"username"`
+	Password  string                 `json:"password"`
 	WireGuard *tunnels.WireGuardEdit `json:"wireguard"`
 }
 
@@ -106,6 +108,8 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		Provider:  req.Provider,
 		Protocol:  req.Protocol,
 		Config:    req.Config,
+		Username:  req.Username,
+		Password:  req.Password,
 		WireGuard: req.WireGuard,
 	})
 	if err != nil {
@@ -193,4 +197,3 @@ func (s *Server) handleToggleProfile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	}
 }
-

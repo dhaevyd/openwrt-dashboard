@@ -1,10 +1,11 @@
+import { getPlatform } from "./platform";
 // Shared VPN agent lifecycle helpers.
 //
 // The dashboard is the control plane: it derives the router SSH target from the
 // same env the rest of the app uses (ROUTER_URL/ROUTER_USER/ROUTER_PASS), checks
 // what agent (if any) is deployed, and deploys/removes it remotely. No manual
 // scp/ssh step.
-import { execFile } from "child_process";
+import { execFile, spawn } from "child_process";
 import { getRouterPassword } from "./router-credentials";
 import { mkdirSync, readFileSync } from "fs";
 import path from "path";
@@ -83,9 +84,11 @@ function sshArgs(remoteCommand: string): string[] {
 export async function runRouterCommand(
   remoteCommand: string,
   timeoutMs = 20_000,
-  stdin?: string,
+  stdin?: string | Buffer,
 ): Promise<{ stdout: string; stderr: string }> {
   if (!routerHost()) throw new Error("ROUTER_URL is not set");
+  // These are OpenWrt commands, and the router password must not go elsewhere.
+  if ((await getPlatform()) !== "openwrt") throw new Error("Not available on UniFi yet");
   const pass = await getRouterPassword();
   const binary = pass ? "sshpass" : "ssh";
   const args = pass ? ["-e", "ssh", ...sshArgs(remoteCommand)] : sshArgs(remoteCommand);
@@ -244,4 +247,12 @@ export async function agentStatus(forceInventory = false): Promise<AgentStatus> 
   }
 
   return { expectedVersion, status, compatible, daemon, agent };
+}
+/** Like runRouterCommand, but hands back the process so large output can stream. */
+export async function spawnRouterCommand(remoteCommand: string) {
+  if (!routerHost()) throw new Error("ROUTER_URL is not set");
+  if ((await getPlatform()) !== "openwrt") throw new Error("Not available on UniFi yet");
+  const pass = await getRouterPassword();
+  const args = pass ? ["-e", "ssh", ...sshArgs(remoteCommand)] : sshArgs(remoteCommand);
+  return spawn(pass ? "sshpass" : "ssh", args, { env: { ...process.env, SSHPASS: pass } });
 }

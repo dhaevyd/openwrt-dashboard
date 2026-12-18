@@ -51,7 +51,7 @@ var all = []Provider{
 	},
 	adapter{
 		name:        "openvpn",
-		description: "OpenVPN client profile (.ovpn) with inline certificates",
+		description: "Plain OpenVPN profile (.ovpn) you import yourself",
 		protocol:    "openvpn",
 		tunnelReady: true,
 		caps:        Capabilities{ConfigImport: true},

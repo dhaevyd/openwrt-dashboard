@@ -1,4 +1,5 @@
 import { log } from "./logger";
+import { getPlatform } from "./platform";
 import { getRouterPassword } from "./router-credentials";
 
 const ROUTER_USER = process.env.ROUTER_USER || "root";
@@ -147,27 +148,30 @@ export function warmRouterCache(): void {
   cache.warmed = true;
 
   const warmPass = () => {
-    const tasks: Promise<unknown>[] = [
-      ubus("system", "board"),
-      ubus("system", "info"),
-      ubus("network.interface", "dump"),
-      ubus("luci-rpc", "getHostHints", {}),
-      ubus("luci-rpc", "getDHCPLeases", {}),
-      ubus("luci", "getMountPoints", {}),
-      ubus("uci", "get", { config: "firewall" }),
-      ubus("uci", "get", { config: "network" }),
-      ubus("uci", "get", { config: "dhcp" }),
-      ubus("uci", "get", { config: "wireless" }),
-      ubus("rc", "list", {}),
-      ubus("rpc-sys", "packagelist", {}),
-      ubus("luci", "getTimezones", {}),
-      adguard("/control/stats"),
-      adguard("/control/status"),
-      adguard("/control/rewrite/list"),
-      adguard("/control/filtering/status"),
-      adguard("/control/querylog?limit=200"),
-    ];
-    void Promise.allSettled(tasks);
+    void getPlatform().then((p) => {
+      if (p !== "openwrt") return;
+      const tasks: Promise<unknown>[] = [
+        ubus("system", "board"),
+        ubus("system", "info"),
+        ubus("network.interface", "dump"),
+        ubus("luci-rpc", "getHostHints", {}),
+        ubus("luci-rpc", "getDHCPLeases", {}),
+        ubus("luci", "getMountPoints", {}),
+        ubus("uci", "get", { config: "firewall" }),
+        ubus("uci", "get", { config: "network" }),
+        ubus("uci", "get", { config: "dhcp" }),
+        ubus("uci", "get", { config: "wireless" }),
+        ubus("rc", "list", {}),
+        ubus("rpc-sys", "packagelist", {}),
+        ubus("luci", "getTimezones", {}),
+        adguard("/control/stats"),
+        adguard("/control/status"),
+        adguard("/control/rewrite/list"),
+        adguard("/control/filtering/status"),
+        adguard("/control/querylog?limit=200"),
+      ];
+      void Promise.allSettled(tasks);
+    }).catch(() => {});
   };
 
   // Run first warm pass shortly after boot, then refresh every 50s to keep pages instant.
@@ -222,6 +226,8 @@ const UBUS_ERRORS: Record<number, string> = {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function ubus(object: string, method: string, params: Record<string, unknown> = {}): Promise<any> {
+  // Never send the router password to a console that does not speak ubus.
+  if ((await getPlatform()) === "unifi") throw new Error("Not available on UniFi yet");
   warmRouterCache();
   const ttl = ubusTtl(object, method);
   if (!ttl) {

@@ -1,3 +1,4 @@
+import { getPlatform } from "@/lib/platform";
 import { VpnManager, type ConnectionView, type ProfileView } from "./vpn-manager";
 import { type DeviceView, type PolicyView, type RoutingStatus } from "./routing-panel";
 import { ProvidersPanel, type ProviderAccount, type ProviderAdapter } from "./providers-panel";
@@ -31,6 +32,8 @@ const SUPPORTED_PROTOCOLS: { name: string; className: string }[] = [
 ];
 
 export default async function VpnPage() {
+  if ((await getPlatform()) === "unifi") return <p className="text-sm text-[var(--foreground-muted)]">VPN management is not available on UniFi yet.</p>;
+
   const [statusRes, profilesRes, connsRes, policiesRes, devicesRes, providersRes] = await Promise.all([
     vpnDaemonGet<DaemonStatus>("status", {}),
     vpnDaemonGet<{ profiles: ProfileView[] }>("profiles", { profiles: [] }),
@@ -53,7 +56,7 @@ export default async function VpnPage() {
         <div>
           <h1 className="text-2xl font-semibold">VPN</h1>
           <p className="text-sm text-[var(--foreground-muted)] mt-0.5">
-            WireGuard tunnels · per-device policy routing · pbr
+            WireGuard and OpenVPN tunnels · per-device policy routing · pbr
           </p>
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">

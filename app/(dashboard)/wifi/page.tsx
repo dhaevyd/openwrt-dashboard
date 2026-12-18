@@ -1,3 +1,5 @@
+import { getPlatform } from "@/lib/platform";
+import { UnifiWifiView } from "../unifi-views";
 import { ubus } from "@/lib/router";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -36,6 +38,8 @@ function fmtBytes(bytes: number | undefined): string {
 }
 
 export default async function WifiPage() {
+  if ((await getPlatform()) === "unifi") return <UnifiWifiView />;
+
   const [info1, info2, assoc1, assoc2, stat1, stat2, wifiIfaces, hostHints] = await Promise.all([
     ubus("iwinfo", "info", { device: "phy1-ap0" }).catch(() => null),
     ubus("iwinfo", "info", { device: "phy0-ap0" }).catch(() => null),

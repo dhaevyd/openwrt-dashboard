@@ -1,3 +1,5 @@
+import { getPlatform } from "@/lib/platform";
+import { UnifiNetworkView } from "../unifi-views";
 import { ubus } from "@/lib/router";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,6 +18,8 @@ function fmtUptime(secs: number) {
 }
 
 export default async function NetworkPage() {
+  if ((await getPlatform()) === "unifi") return <UnifiNetworkView />;
+
   const [result, fwResult, routeResult, dhcpResult, netResult] = await Promise.all([
     ubus("network.interface", "dump"),
     ubus("uci", "get", { config: "firewall", type: "redirect" }).catch(() => null),

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   LayoutDashboard, Users, Network, Shield, ShieldAlert, Wifi,
-  Settings, Activity, TerminalSquare, HardDrive, Container, Lock, Search,
+  Settings, Activity, TerminalSquare, HardDrive, FolderOpen, Container, Lock, Search,
 } from "lucide-react";
 import { useEscape } from "@/lib/use-escape";
 
@@ -18,6 +18,7 @@ const PAGES = [
   { href: "/vpn", label: "VPN", group: "Network", keywords: "wireguard tunnels routing pbr providers", icon: Lock },
   { href: "/containers", label: "Containers", group: "Infrastructure", keywords: "lxc docker", icon: Container },
   { href: "/storage", label: "Storage", group: "Infrastructure", keywords: "disks mounts usb", icon: HardDrive },
+  { href: "/files", label: "Files", group: "Infrastructure", keywords: "browser editor upload download usb", icon: FolderOpen },
   { href: "/logs", label: "Activity", group: "System", keywords: "logs syslog kernel", icon: Activity },
   { href: "/diagnostics", label: "Diagnostics", group: "System", keywords: "ping traceroute nslookup", icon: TerminalSquare },
   { href: "/settings", label: "Settings", group: "System", keywords: "services packages password timezone reboot", icon: Settings },

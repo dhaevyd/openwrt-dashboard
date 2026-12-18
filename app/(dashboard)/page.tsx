@@ -1,3 +1,5 @@
+import { getPlatform } from "@/lib/platform";
+import { UnifiOverview } from "./unifi-views";
 
 import { ubus, adguard } from "@/lib/router";
 import { getDashboardSettings } from "@/lib/settings";
@@ -71,6 +73,7 @@ async function getPortStatus(bridgeName: string, wanPhysName: string) {
 
 export default async function OverviewPage() {
   const { name: routerName } = await getDashboardSettings();
+  if ((await getPlatform()) === "unifi") return <UnifiOverview name={routerName} />;
 
   const [
     board,

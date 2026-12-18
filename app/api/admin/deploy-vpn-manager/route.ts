@@ -1,3 +1,4 @@
+import { getPlatform } from "@/lib/platform";
 import { NextRequest, NextResponse } from "next/server";
 import { execFile } from "child_process";
 import { existsSync } from "fs";
@@ -71,6 +72,11 @@ async function ensureAgentConfig(output: string[]): Promise<void> {
 // the router and no manual copy step is involved: the dashboard streams the
 // binary + init script over SSH and restarts the procd service.
 export async function POST() {
+  // The agent is OpenWrt software; never push it to another router OS.
+  if ((await getPlatform()) !== "openwrt") {
+    return NextResponse.json({ ok: false, error: "The agent only installs on OpenWrt", output: ["The agent only installs on OpenWrt"] }, { status: 400 });
+  }
+
   const output: string[] = [];
   const version = expectedAgentVersion();
 
@@ -126,6 +132,20 @@ export async function POST() {
     const routerArch = process.env.ROUTER_ARCH || "armv7";
     await run("sh", [path.join(AGENT_DIR, "scripts", "deploy.sh"), `bin/vpn-manager-${routerArch}`], AGENT_DIR, sshEnv);
 
+    // The agent installs its own router packages (WireGuard, OpenVPN, pbr).
+    output.push(`[${ts()}] Checking router dependencies…`);
+    // A failed install (router offline, no space) must not leave the agent stopped.
+    try {
+      const deps = await runRouterCommand("/usr/sbin/vpn-manager -install-deps 2>&1", 300_000);
+      output.push(...deps.stdout.split("\n").filter(Boolean).map((l) => `[out] ${l}`));
+      if (/installed:.*wireguard-tools/.test(deps.stdout)) {
+        output.push(`[${ts()}] ⚠ WireGuard was just installed — reboot the router once before connecting a WireGuard tunnel`);
+      }
+    } catch (e) {
+      const detail = (e as { stdout?: string }).stdout?.trim() || (e instanceof Error ? e.message : String(e));
+      output.push(`[${ts()}] ⚠ Dependency install failed: ${detail}`);
+    }
+
     output.push(`[${ts()}] Starting vpn-manager service…`);
     await runRouterCommand(
       "/etc/init.d/vpn-manager enable; /etc/init.d/vpn-manager restart; sleep 2; echo started",
@@ -180,6 +200,11 @@ export async function POST() {
 // Remove the deployed agent. Keeps /etc/vpn-manager/config.json and the data
 // dir so a redeploy keeps profiles, secrets and policies.
 export async function DELETE(req: NextRequest) {
+  // The agent is OpenWrt software; never push it to another router OS.
+  if ((await getPlatform()) !== "openwrt") {
+    return NextResponse.json({ ok: false, error: "The agent only installs on OpenWrt", output: ["The agent only installs on OpenWrt"] }, { status: 400 });
+  }
+
   if (!(await requireDashboardPassword(req.headers.get("x-dashboard-password")))) {
     return NextResponse.json({ error: "Dashboard password required to remove the agent" }, { status: 403 });
   }

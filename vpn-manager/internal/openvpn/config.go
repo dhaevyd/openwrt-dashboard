@@ -1,4 +1,8 @@
-// Package openvpn validates uploaded .ovpn client profiles against a strict allowlist.
+// Package openvpn validates uploaded .ovpn client profiles.
+//
+// OpenVPN runs as root on the router and its config language can execute
+// commands, load plugins and write files, so uploads are checked against an
+// allowlist: anything not listed here is rejected, never passed through.
 package openvpn
 
 import (
@@ -7,17 +11,22 @@ import (
 	"strings"
 )
 
-// Config is a validated OpenVPN client profile.
+// Config is a validated client profile. Body holds only allowed directives.
 type Config struct {
-	Body      string   `json:"body"`
-	Remotes   []string `json:"remotes"`
-	Username  string   `json:"username,omitempty"`
-	Password  string   `json:"password,omitempty"`
-	NeedsAuth bool     `json:"needs_auth,omitempty"`
+	Body     string   `json:"body"`
+	Remotes  []string `json:"remotes"`
+	Username string   `json:"username,omitempty"`
+	Password string   `json:"password,omitempty"`
+	// NeedsAuth is set when the profile asks for a username and password that
+	// are not embedded in it.
+	NeedsAuth bool `json:"needs_auth,omitempty"`
 }
 
+// maxLine matches OpenVPN's own line buffer: longer lines are split and the
+// remainder is parsed as a new directive, which would slip past these checks.
 const maxLine = 254
 
+// allowed directives are kept as written.
 var allowed = words(`client tls-client pull proto remote remote-random remote-random-hostname
 	resolv-retry nobind float connect-retry connect-retry-max connect-timeout server-poll-timeout
 	auth cipher data-ciphers data-ciphers-fallback ncp-ciphers auth-nocache auth-retry
@@ -28,6 +37,7 @@ var allowed = words(`client tls-client pull proto remote remote-random remote-ra
 	reneg-sec reneg-bytes reneg-pkts hand-window tran-window mute mute-replay-warnings verb
 	replay-window push-peer-info fast-io`)
 
+// managed directives are dropped: the router, not the profile, decides them.
 var managed = words(`dev dev-type dev-node redirect-gateway redirect-private route route-ipv6
 	route-gateway route-metric route-delay route-nopull dhcp-option block-outside-dns
 	register-dns persist-tun persist-key user group daemon log log-append status writepid
@@ -36,9 +46,11 @@ var managed = words(`dev dev-type dev-node redirect-gateway redirect-private rou
 var inlineTags = words(`ca cert key tls-auth tls-crypt tls-crypt-v2 pkcs12 extra-certs
 	auth-user-pass connection`)
 
+// inConnection lists what a <connection> block may contain.
 var inConnection = words(`remote proto nobind connect-retry connect-retry-max connect-timeout
 	float explicit-exit-notify fragment mssfix tun-mtu`)
 
+// fileDirectives are fine inline but would point at files we never received.
 var fileDirectives = words(`ca cert key tls-auth tls-crypt tls-crypt-v2 pkcs12 extra-certs`)
 
 func words(s string) map[string]bool {
@@ -64,7 +76,7 @@ func Looks(text string) bool {
 	return false
 }
 
-// Parse validates text and returns the sanitized profile.
+// Parse validates text and returns the profile to store.
 func Parse(text string) (Config, error) {
 	var (
 		cfg                      Config
@@ -141,9 +153,11 @@ func Parse(text string) (Config, error) {
 		} else {
 			switch {
 			case name == "auth-user-pass":
+				// Any file argument refers to the machine the profile came from.
 				askAuth = true
 				continue
 			case fileDirectives[name]:
+				// Providers sometimes add "tls-auth [inline] 1" next to the block.
 				if len(fields) >= 2 && fields[1] == "[inline]" {
 					if len(fields) == 3 && (fields[2] == "0" || fields[2] == "1") {
 						out.WriteString("key-direction " + fields[2] + "\n")
@@ -193,10 +207,10 @@ func Parse(text string) (Config, error) {
 	return cfg, nil
 }
 
-// UsesAuth reports whether the tunnel needs a credentials file.
+// UsesAuth reports whether the tunnel must be started with a credentials file.
 func (c Config) UsesAuth() bool { return c.NeedsAuth || c.Username != "" }
 
-// Validate checks completeness.
+// Validate checks that the profile is complete enough to connect.
 func (c Config) Validate() error {
 	if c.Body == "" {
 		return fmt.Errorf("empty OpenVPN profile")
@@ -210,7 +224,8 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// Render returns the .ovpn config written to the router.
+// Render returns the file written to the router. The managed lines keep the
+// tunnel from touching the router's default route or DNS: pbr decides routing.
 func (c Config) Render(device, authFile string) string {
 	var b strings.Builder
 	b.WriteString("# Managed by vpn-manager — do not edit by hand.\n")
