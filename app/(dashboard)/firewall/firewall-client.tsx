@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Plus, Trash2, X, Shield } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/components/dashboard/ui-feedback";
+import { useEscape } from "@/lib/use-escape";
 
 type Zone = {
   id: string;
@@ -38,9 +40,11 @@ const PROTOS = ["tcp", "udp", "tcp udp", "any"];
 const TARGETS = ["ACCEPT", "DROP", "REJECT"];
 
 export function FirewallClient({ zones, rules: initialRules }: { zones: Zone[]; rules: Rule[] }) {
+  const toast = useToast();
   const [tab, setTab] = useState<"zones" | "rules">("zones");
   const [rules, setRules] = useState(initialRules);
   const [showModal, setShowModal] = useState(false);
+  useEscape(showModal, () => setShowModal(false));
   const [deleting, setDeleting] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
@@ -66,8 +70,9 @@ export function FirewallClient({ zones, rules: initialRules }: { zones: Zone[]; 
       setRules((prev) => [...prev, { id: `new_${Date.now()}`, ...form }]);
       setShowModal(false);
       setForm({ name: "", src: "lan", dest: "wan", proto: "tcp udp", target: "ACCEPT", src_port: "", dest_port: "" });
+      toast.success("Firewall rule added");
     } catch {
-      alert("Failed to add rule");
+      toast.error("Failed to add firewall rule");
     } finally {
       setSaving(false);
     }
@@ -83,8 +88,9 @@ export function FirewallClient({ zones, rules: initialRules }: { zones: Zone[]; 
       });
       if (!res.ok) throw new Error("Failed");
       setRules((prev) => prev.filter((r) => r.id !== id));
+      toast.success("Firewall rule deleted");
     } catch {
-      alert("Failed to delete rule");
+      toast.error("Failed to delete firewall rule");
     } finally {
       setDeleting(null);
     }

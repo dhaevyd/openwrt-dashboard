@@ -3,15 +3,13 @@ import { type DeviceView, type PolicyView, type RoutingStatus } from "./routing-
 import { ProvidersPanel, type ProviderAccount, type ProviderAdapter } from "./providers-panel";
 import { VpnRefresh } from "./vpn-refresh";
 import { VpnAgentControls } from "./vpn-agent-controls";
-import { vpnApiBase } from "@/lib/vpn-agent";
 import { authEnabled } from "@/lib/auth";
+import { vpnDaemonGet } from "@/lib/vpn-cache";
 
 // Never prerender: router/agent data must be fetched at request time.
 export const dynamic = "force-dynamic";
 
-const BASE = vpnApiBase();
 const DASHBOARD_AUTH_ON = authEnabled();
-const TOKEN = process.env.VPN_API_TOKEN || "";
 
 type DaemonStatus = {
   version?: string;
@@ -32,51 +30,22 @@ const SUPPORTED_PROTOCOLS: { name: string; className: string }[] = [
   { name: "ppp", className: "bg-teal-500/10 text-teal-400 border-teal-500/25" },
 ];
 
-async function daemon<T>(path: string, fallback: T): Promise<{ data: T; error?: string }> {
-  if (!TOKEN) return { data: fallback, error: "VPN_API_TOKEN is not configured in the dashboard .env" };
-  try {
-    const res = await fetch(`${BASE}/api/v1/vpn/${path}`, {
-      headers: { Authorization: `Bearer ${TOKEN}` },
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) return { data: fallback, error: `VPN manager returned ${res.status}` };
-    return { data: (await res.json()) as T };
-  } catch (e) {
-    return { data: fallback, error: `VPN manager unreachable: ${e instanceof Error ? e.message : String(e)}` };
-  }
-}
-
 export default async function VpnPage() {
   const [statusRes, profilesRes, connsRes, policiesRes, devicesRes, providersRes] = await Promise.all([
-    daemon<DaemonStatus>("status", {}),
-    daemon<{ profiles: ProfileView[] }>("profiles", { profiles: [] }),
-    daemon<{ connections: ConnectionView[] }>("connections", { connections: [] }),
-    daemon<{ policies: PolicyView[] }>("policies", { policies: [] }),
-    daemon<{ devices: DeviceView[] }>("devices", { devices: [] }),
-    daemon<{ adapters: ProviderAdapter[]; accounts: ProviderAccount[] }>("providers", { adapters: [], accounts: [] }),
+    vpnDaemonGet<DaemonStatus>("status", {}),
+    vpnDaemonGet<{ profiles: ProfileView[] }>("profiles", { profiles: [] }),
+    vpnDaemonGet<{ connections: ConnectionView[] }>("connections", { connections: [] }),
+    vpnDaemonGet<{ policies: PolicyView[] }>("policies", { policies: [] }),
+    vpnDaemonGet<{ devices: DeviceView[] }>("devices", { devices: [] }),
+    vpnDaemonGet<{ adapters: ProviderAdapter[]; accounts: ProviderAccount[] }>("providers", { adapters: [], accounts: [] }),
   ]);
 
   const error = statusRes.error ?? profilesRes.error ?? connsRes.error ?? policiesRes.error;
-
-  // Live per-profile status for the first paint
   const profiles = profilesRes.data.profiles ?? [];
-  const live = await Promise.all(
-    profiles.map(async (p) => {
-      const res = await daemon<ConnectionView>(`profiles/${p.id}/status`, {
-        id: `conn_${p.id}`,
-        profile_id: p.id,
-        interface: p.interface,
-        state: "down",
-        updated_at: "",
-      });
-      return res.data;
-    }),
-  );
-  const initialConnections = live.length > 0 ? live : (connsRes.data.connections ?? []);
+  const initialConnections = connsRes.data.connections ?? [];
 
   const providerCount = (providersRes.data.accounts ?? []).length;
-  const currentStep = providerCount === 0 ? 1 : 2;
+  const showTunnels = providerCount > 0 || profiles.length > 0;
 
   return (
     <div className="space-y-8">
@@ -115,7 +84,7 @@ export default async function VpnPage() {
         requireDashboardAuth={DASHBOARD_AUTH_ON}
       />
 
-      {currentStep >= 2 && (
+      {showTunnels && (
         <VpnManager
           initialProfiles={profiles}
           initialConnections={initialConnections}

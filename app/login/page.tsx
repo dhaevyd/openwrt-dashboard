@@ -14,7 +14,7 @@ export default async function LoginPage({
   return (
     <div className="min-h-screen flex items-center justify-center px-4 bg-[var(--background)]">
       <div className="w-full max-w-sm">
-        <LoginForm routerName={name} next={next && next.startsWith("/") ? next : "/"} />
+        <LoginForm routerName={name} next={next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/"} />
       </div>
     </div>
   );

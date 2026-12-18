@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { DropdownItem, DropdownMenu } from "@/components/ui/dropdown-menu";
 import { BandwidthSparkline } from "@/components/bandwidth-sparkline";
 import { AdGuardHistory } from "@/components/adguard-history";
 import { MemoryModal } from "@/components/memory-modal";
@@ -26,6 +27,8 @@ import {
   RefreshCw,
   Loader2,
   ChevronDown,
+  Check,
+  Router,
 } from "lucide-react";
 
 function fmt(bytes: number) {
@@ -329,6 +332,7 @@ export function OverviewClient({
   const [loading, setLoading] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
   const [interval, setInterval_] = useState<IntervalLabel>("30s");
+  const [pollOpen, setPollOpen] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const refresh = useCallback(async () => {
@@ -427,27 +431,41 @@ export function OverviewClient({
 
           {/* Polling dropdown */}
           <div className="flex items-center gap-1">
-            <div className="relative">
-              <select
-                value={interval}
-                onChange={(e) => {
-                  const v = e.target.value as IntervalLabel;
-                  setInterval_(v);
-                  if (v !== "Manual") void refresh();
-                }}
-                className="appearance-none text-xs pl-2.5 pr-6 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground-muted)] hover:border-blue-500/50 focus:outline-none focus:border-blue-500 cursor-pointer transition-colors"
-              >
-                {INTERVALS.map(({ label }) => (
-                  <option key={label} value={label}>
-                    {label === "Manual" || label === "Live"
-                      ? label
-                      : `Every ${label}`}
-                  </option>
-                ))}
-              </select>
-
-              <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[var(--foreground-muted)]" />
-            </div>
+            <DropdownMenu
+              open={pollOpen}
+              onOpenChange={setPollOpen}
+              align="right"
+              minWidth={136}
+              trigger={
+                <button
+                  type="button"
+                  aria-label="Polling interval"
+                  aria-expanded={pollOpen}
+                  onClick={() => setPollOpen((v) => !v)}
+                  className="inline-flex items-center gap-1.5 text-xs pl-2.5 pr-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:border-blue-500/50 focus:outline-none focus:border-blue-500 cursor-pointer transition-colors"
+                >
+                  <span>{interval === "Manual" || interval === "Live" ? interval : `Every ${interval}`}</span>
+                  <ChevronDown className={`w-3 h-3 transition-transform ${pollOpen ? "rotate-180" : ""}`} />
+                </button>
+              }
+            >
+              {INTERVALS.map(({ label }) => {
+                const selected = label === interval;
+                return (
+                  <DropdownItem
+                    key={label}
+                    onClick={() => {
+                      setPollOpen(false);
+                      setInterval_(label);
+                      if (label !== "Manual") void refresh();
+                    }}
+                  >
+                    <span className="flex-1">{label === "Manual" || label === "Live" ? label : `Every ${label}`}</span>
+                    {selected && <Check className="w-3.5 h-3.5 text-blue-400 shrink-0" />}
+                  </DropdownItem>
+                );
+              })}
+            </DropdownMenu>
 
             <button
               onClick={() => void refresh()}
@@ -464,6 +482,85 @@ export function OverviewClient({
           </div>
         </div>
       </div>
+
+      {/* UniFi-style Live Topology & Health Strip */}
+      <Card className="p-4">
+        <div className="flex items-center justify-between mb-3">
+          <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--foreground-muted)]">
+            Network Topology
+          </span>
+          <span className="text-[11px] font-mono text-[var(--foreground-muted)]">
+            {wan?.up ? "ISP Healthy" : "ISP Disconnected"} · {s.blockedPct}% DNS blocked
+          </span>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr] items-center gap-2.5">
+          <Link
+            href="/network"
+            className="flex items-center gap-2.5 p-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)]/60 hover:border-blue-500/40 transition-colors min-w-0"
+          >
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center border shrink-0 ${wan?.up ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-400" : "bg-red-500/15 border-red-500/30 text-red-400"}`}>
+              <Globe className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold truncate">Internet</div>
+              <div className="text-[11px] font-mono text-[var(--foreground-muted)] truncate">
+                {wan?.["ipv4-address"]?.[0]?.address ?? (wan?.up ? "Connected" : "Offline")}
+              </div>
+            </div>
+          </Link>
+
+          <div className={`hidden md:block w-6 h-0.5 rounded-full ${wan?.up ? "bg-emerald-500/60" : "bg-red-500/40"}`} />
+
+          <Link
+            href="/settings"
+            className="flex items-center gap-2.5 p-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)]/60 hover:border-blue-500/40 transition-colors min-w-0"
+          >
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center border bg-blue-500/15 border-blue-500/30 text-blue-400 shrink-0">
+              <Router className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold truncate">{routerName}</div>
+              <div className="text-[11px] font-mono text-[var(--foreground-muted)] truncate">
+                CPU {s.load1} · RAM {s.memPct}%
+              </div>
+            </div>
+          </Link>
+
+          <div className="hidden md:block w-6 h-0.5 rounded-full bg-blue-500/50" />
+
+          <Link
+            href="/wifi"
+            className="flex items-center gap-2.5 p-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)]/60 hover:border-blue-500/40 transition-colors min-w-0"
+          >
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center border bg-indigo-500/15 border-indigo-500/30 text-indigo-400 shrink-0">
+              <Wifi className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold truncate">WiFi & LAN</div>
+              <div className="text-[11px] font-mono text-[var(--foreground-muted)] truncate">
+                {wifis.length} radios · {ports.filter((p) => p.up).length}/{ports.length} ports
+              </div>
+            </div>
+          </Link>
+
+          <div className="hidden md:block w-6 h-0.5 rounded-full bg-indigo-500/50" />
+
+          <Link
+            href="/clients"
+            className="flex items-center gap-2.5 p-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)]/60 hover:border-blue-500/40 transition-colors min-w-0"
+          >
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center border bg-emerald-500/15 border-emerald-500/30 text-emerald-400 shrink-0">
+              <Users className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold truncate">Clients</div>
+              <div className="text-[11px] font-mono text-[var(--foreground-muted)] truncate">
+                {s.clientCount} online
+              </div>
+            </div>
+          </Link>
+        </div>
+      </Card>
 
       {/* Stat rows */}
       <div className="grid grid-cols-1 lg:grid-cols-[4fr_3fr] gap-4 items-start">

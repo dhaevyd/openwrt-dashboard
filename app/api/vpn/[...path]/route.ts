@@ -3,6 +3,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { vpnApiBase } from "@/lib/vpn-agent";
 import { requireDashboardPassword } from "@/lib/auth";
+import { invalidateVpnCache } from "@/lib/vpn-cache";
 
 const BASE = vpnApiBase();
 const TOKEN = process.env.VPN_API_TOKEN || "";
@@ -35,6 +36,7 @@ async function forward(req: NextRequest, path: string[]) {
 
   try {
     const res = await fetch(target, init);
+    if (req.method !== "GET" && req.method !== "HEAD") invalidateVpnCache();
     const text = await res.text();
     return new NextResponse(text, {
       status: res.status,

@@ -120,18 +120,14 @@ export async function POST(req: NextRequest) {
         result = await uciApply();
         break;
       }
-      case "uci_get":
-        result = await ubus("uci", "get", { config: params.config, section: params.section, option: params.option });
+      case "uci_get": {
+        const cfg = typeof params.config === "string" ? params.config : "";
+        if (!new Set(["firewall"]).has(cfg)) {
+          return NextResponse.json({ error: "UCI config not allowed" }, { status: 403 });
+        }
+        result = await ubus("uci", "get", { config: cfg, section: params.section, option: params.option });
         break;
-      case "uci_set":
-        result = await ubus("uci", "set", { config: params.config, section: params.section, values: params.values });
-        break;
-      case "uci_commit":
-        result = await ubus("uci", "commit", { config: params.config });
-        break;
-      case "uci_apply":
-        result = await uciApply();
-        break;
+      }
       case "network_reload":
         result = await ubus("uci", "reload_config");
         break;
@@ -159,6 +155,12 @@ export async function POST(req: NextRequest) {
       // Service control
       case "service_action": {
         const { name, action: svcAction } = params as { name: string; action: string };
+        if (typeof name !== "string" || !/^[a-zA-Z0-9._-]{1,64}$/.test(name)) {
+          return NextResponse.json({ error: "Invalid service name" }, { status: 400 });
+        }
+        if (!new Set(["start", "stop", "restart", "reload", "enable", "disable"]).has(svcAction)) {
+          return NextResponse.json({ error: "Invalid service action" }, { status: 400 });
+        }
         result = await ubus("rc", "init", { name, action: svcAction });
         break;
       }
@@ -252,6 +254,9 @@ export async function POST(req: NextRequest) {
       }
       case "wol_send": {
         const { mac } = params as { mac: string };
+        if (typeof mac !== "string" || !/^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$/.test(mac)) {
+          return NextResponse.json({ error: "Invalid MAC address" }, { status: 400 });
+        }
         await ubus("file", "exec", { command: "/usr/bin/etherwake", params: [mac] }).catch(() => null)
           ?? await ubus("file", "exec", { command: "/usr/bin/wol", params: ["-i", "192.168.2.255", mac] }).catch(() => null);
         // Even if null, the magic packet may have been sent — treat as ok

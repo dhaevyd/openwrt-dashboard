@@ -7,6 +7,8 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { usePasswordPrompt } from "@/components/dashboard/password-prompt";
+import { useConfirm } from "@/components/dashboard/ui-feedback";
+import { useEscape } from "@/lib/use-escape";
 
 type AgentStatus = {
   expectedVersion: string;
@@ -42,9 +44,11 @@ function fmtUptime(seconds?: number | null) {
 export function VpnAgentControls({ requireDashboardAuth = false }: { requireDashboardAuth?: boolean }) {
   const router = useRouter();
   const askPassword = usePasswordPrompt();
+  const askConfirm = useConfirm();
   const [status, setStatus] = useState<AgentStatus | null>(null);
   const [busy, setBusy] = useState<AgentAction | null>(null);
   const [log, setLog] = useState<string[] | null>(null);
+  useEscape(Boolean(log), () => setLog(null));
   const [action, setAction] = useState<AgentAction>("deploy");
   const [actionOk, setActionOk] = useState<boolean | null>(null);
 
@@ -92,12 +96,15 @@ export function VpnAgentControls({ requireDashboardAuth = false }: { requireDash
   }
 
   async function remove() {
-    if (!confirm(
-      "Remove the deployed vpn-manager agent from the router?\n\n" +
-      "Stops and disables the service, deletes the agent binaries and init script. " +
-      "/etc/vpn-manager/config.json and the data directory are kept, so a redeploy keeps profiles, secrets and policies.\n\n" +
-      "Running tunnels and the current pbr policy config are left as-is."
-    )) return;
+    if (!(await askConfirm({
+      title: "Remove vpn-manager agent?",
+      description:
+        "Stops and disables the service, deletes the agent binaries and init script. " +
+        "/etc/vpn-manager/config.json and the data directory are kept, so a redeploy keeps profiles, secrets and policies.\n\n" +
+        "Running tunnels and the current pbr policy config are left as-is.",
+      confirmLabel: "Remove",
+      danger: true,
+    }))) return;
     const dashboardPassword = requireDashboardAuth
       ? await askPassword({
           title: "Remove vpn-manager",
@@ -110,12 +117,15 @@ export function VpnAgentControls({ requireDashboardAuth = false }: { requireDash
   }
 
   async function reset() {
-    if (!confirm(
-      "CLEAN RESET: remove the agent AND all VPN state?\n\n" +
-      "Deletes: agent binaries + service, /etc/vpn-manager/config.json, the VPN data dir, " +
-      "manager-owned UCI interfaces, firewall zones and the managed pbr config.\n\n" +
-      "All tunnels, profiles, policies and secrets are gone. This cannot be undone."
-    )) return;
+    if (!(await askConfirm({
+      title: "CLEAN RESET: remove agent & all VPN state?",
+      description:
+        "Deletes: agent binaries + service, /etc/vpn-manager/config.json, the VPN data dir, " +
+        "manager-owned UCI interfaces, firewall zones and the managed pbr config.\n\n" +
+        "All tunnels, profiles, policies and secrets are gone. This cannot be undone.",
+      confirmLabel: "Continue",
+      danger: true,
+    }))) return;
     const answer = prompt("Type RESET to confirm full clean reset:");
     if (answer !== "RESET") return;
     const dashboardPassword = requireDashboardAuth

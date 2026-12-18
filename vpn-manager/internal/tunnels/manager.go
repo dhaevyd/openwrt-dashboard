@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dhaevyd/vpn-manager/internal/openvpn"
 	"github.com/dhaevyd/vpn-manager/internal/recovery"
 	"github.com/dhaevyd/vpn-manager/internal/secret"
 	"github.com/dhaevyd/vpn-manager/internal/storage"
@@ -52,6 +53,8 @@ type ProfileView struct {
 	MTU        int        `json:"mtu,omitempty"`
 	PublicKey  string     `json:"public_key,omitempty"`
 	Peers      []PeerView `json:"peers"`
+	Remotes    []string   `json:"remotes,omitempty"`
+	NeedsAuth  bool       `json:"needs_auth,omitempty"`
 	CreatedAt  string     `json:"created_at"`
 	UpdatedAt  string     `json:"updated_at"`
 }
@@ -103,7 +106,16 @@ func NewManager(store *storage.Store, box *secret.Box, log *slog.Logger) *Manage
 		drivers: map[string]Driver{},
 	}
 	m.drivers["wireguard"] = &WGDriver{}
+	m.drivers["openvpn"] = &OVPNDriver{}
 	return m
+}
+
+// DetectProtocol guesses "openvpn" vs "wireguard" from raw config text.
+func DetectProtocol(config string) string {
+	if openvpn.Looks(config) && !strings.Contains(config, "[Interface]") {
+		return "openvpn"
+	}
+	return "wireguard"
 }
 
 // NewProfileInput is the request payload for profile creation.
@@ -112,6 +124,8 @@ type NewProfileInput struct {
 	Provider string
 	Protocol string
 	Config   string
+	Username string
+	Password string
 }
 
 // Create parses, validates, encrypts and stores a profile.
@@ -122,7 +136,7 @@ func (m *Manager) Create(ctx context.Context, in NewProfileInput) (ProfileView, 
 	}
 	protocol := strings.ToLower(strings.TrimSpace(in.Protocol))
 	if protocol == "" {
-		protocol = "wireguard"
+		protocol = DetectProtocol(in.Config)
 	}
 	driver, ok := m.drivers[protocol]
 	if !ok {
@@ -130,19 +144,45 @@ func (m *Manager) Create(ctx context.Context, in NewProfileInput) (ProfileView, 
 	}
 	provider := strings.TrimSpace(in.Provider)
 	if provider == "" {
-		provider = "wireguard"
+		provider = protocol
 	}
 
-	cfg, err := wireguard.Parse(in.Config)
-	if err != nil {
-		return ProfileView{}, fmt.Errorf("invalid configuration: %w", err)
+	var (
+		profile Profile
+		payload []byte
+		err     error
+	)
+	switch protocol {
+	case "openvpn":
+		ovpn, perr := openvpn.Parse(in.Config)
+		if perr != nil {
+			return ProfileView{}, fmt.Errorf("invalid OpenVPN configuration: %w", perr)
+		}
+		if strings.TrimSpace(in.Username) != "" {
+			ovpn.Username = strings.TrimSpace(in.Username)
+		}
+		if in.Password != "" {
+			ovpn.Password = in.Password
+		}
+		if ovpn.Username != "" && ovpn.Password != "" {
+			ovpn.NeedsAuth = false
+		}
+		profile = Profile{Name: name, Protocol: protocol, OVPN: ovpn}
+		if verr := driver.Validate(profile); verr != nil {
+			return ProfileView{}, fmt.Errorf("invalid profile: %w", verr)
+		}
+		payload, err = json.Marshal(ovpn)
+	default:
+		cfg, perr := wireguard.Parse(in.Config)
+		if perr != nil {
+			return ProfileView{}, fmt.Errorf("invalid configuration: %w", perr)
+		}
+		profile = Profile{Name: name, Protocol: protocol, WG: cfg}
+		if verr := driver.Validate(profile); verr != nil {
+			return ProfileView{}, fmt.Errorf("invalid profile: %w", verr)
+		}
+		payload, err = json.Marshal(cfg)
 	}
-	profile := Profile{Name: name, Protocol: protocol, WG: cfg}
-	if err := driver.Validate(profile); err != nil {
-		return ProfileView{}, fmt.Errorf("invalid profile: %w", err)
-	}
-
-	payload, err := json.Marshal(cfg)
 	if err != nil {
 		return ProfileView{}, fmt.Errorf("encode profile: %w", err)
 	}
@@ -234,6 +274,8 @@ type EditInput struct {
 	Provider  string
 	Protocol  string
 	Config    string
+	Username  string
+	Password  string
 	WireGuard *WireGuardEdit
 }
 
@@ -251,54 +293,9 @@ func (m *Manager) Update(ctx context.Context, id string, in EditInput) (ProfileV
 		return ProfileView{}, fmt.Errorf("disconnect the tunnel before editing it")
 	}
 
-	_, cfg, err := m.view(rec)
+	_, existing, err := m.view(rec)
 	if err != nil {
 		return ProfileView{}, err
-	}
-
-	switch {
-	case strings.TrimSpace(in.Config) != "":
-		parsed, perr := wireguard.Parse(in.Config)
-		if perr != nil {
-			return ProfileView{}, fmt.Errorf("invalid configuration: %w", perr)
-		}
-		cfg = parsed
-	case in.WireGuard != nil:
-		wg := in.WireGuard
-		if len(wg.Addresses) > 0 {
-			cfg.Addresses = append([]string(nil), wg.Addresses...)
-		}
-		if len(wg.DNS) > 0 {
-			cfg.DNS = append([]string(nil), wg.DNS...)
-		} else if wg.DNS != nil {
-			cfg.DNS = nil
-		}
-		if wg.ListenPort > 0 {
-			cfg.ListenPort = wg.ListenPort
-		}
-		if wg.MTU > 0 {
-			cfg.MTU = wg.MTU
-		}
-		if len(wg.Peers) > 0 {
-			peers := make([]wireguard.Peer, 0, len(wg.Peers))
-			for i, pe := range wg.Peers {
-				psk := ""
-				if !pe.ClearPresharedKey {
-					psk = pe.PresharedKey
-					if psk == "" && i < len(cfg.Peers) {
-						psk = cfg.Peers[i].PresharedKey
-					}
-				}
-				peers = append(peers, wireguard.Peer{
-					PublicKey:           pe.PublicKey,
-					PresharedKey:        psk,
-					Endpoint:            pe.Endpoint,
-					AllowedIPs:          append([]string(nil), pe.AllowedIPs...),
-					PersistentKeepalive: pe.PersistentKeepalive,
-				})
-			}
-			cfg.Peers = peers
-		}
 	}
 
 	name := strings.TrimSpace(in.Name)
@@ -317,12 +314,93 @@ func (m *Manager) Update(ctx context.Context, id string, in EditInput) (ProfileV
 	if !ok {
 		return ProfileView{}, fmt.Errorf("unsupported protocol %q", protocol)
 	}
-	profile := Profile{ID: id, Name: name, Protocol: protocol, WG: cfg}
-	if err := driver.Validate(profile); err != nil {
-		return ProfileView{}, fmt.Errorf("invalid profile: %w", err)
-	}
 
-	payload, err := json.Marshal(cfg)
+	var (
+		profile Profile
+		payload []byte
+	)
+	switch protocol {
+	case "openvpn":
+		ovpn := existing.OVPN
+		if strings.TrimSpace(in.Config) != "" {
+			parsed, perr := openvpn.Parse(in.Config)
+			if perr != nil {
+				return ProfileView{}, fmt.Errorf("invalid OpenVPN configuration: %w", perr)
+			}
+			if parsed.Username == "" && ovpn.Username != "" {
+				parsed.Username = ovpn.Username
+			}
+			if parsed.Password == "" && ovpn.Password != "" {
+				parsed.Password = ovpn.Password
+			}
+			ovpn = parsed
+		}
+		if strings.TrimSpace(in.Username) != "" {
+			ovpn.Username = strings.TrimSpace(in.Username)
+		}
+		if in.Password != "" {
+			ovpn.Password = in.Password
+		}
+		if ovpn.Username != "" && ovpn.Password != "" {
+			ovpn.NeedsAuth = false
+		}
+		profile = Profile{ID: id, Name: name, Protocol: protocol, OVPN: ovpn}
+		if verr := driver.Validate(profile); verr != nil {
+			return ProfileView{}, fmt.Errorf("invalid profile: %w", verr)
+		}
+		payload, err = json.Marshal(ovpn)
+	default:
+		cfg := existing.WG
+		switch {
+		case strings.TrimSpace(in.Config) != "":
+			parsed, perr := wireguard.Parse(in.Config)
+			if perr != nil {
+				return ProfileView{}, fmt.Errorf("invalid configuration: %w", perr)
+			}
+			cfg = parsed
+		case in.WireGuard != nil:
+			wg := in.WireGuard
+			if len(wg.Addresses) > 0 {
+				cfg.Addresses = append([]string(nil), wg.Addresses...)
+			}
+			if len(wg.DNS) > 0 {
+				cfg.DNS = append([]string(nil), wg.DNS...)
+			} else if wg.DNS != nil {
+				cfg.DNS = nil
+			}
+			if wg.ListenPort > 0 {
+				cfg.ListenPort = wg.ListenPort
+			}
+			if wg.MTU > 0 {
+				cfg.MTU = wg.MTU
+			}
+			if len(wg.Peers) > 0 {
+				peers := make([]wireguard.Peer, 0, len(wg.Peers))
+				for i, pe := range wg.Peers {
+					psk := ""
+					if !pe.ClearPresharedKey {
+						psk = pe.PresharedKey
+						if psk == "" && i < len(cfg.Peers) {
+							psk = cfg.Peers[i].PresharedKey
+						}
+					}
+					peers = append(peers, wireguard.Peer{
+						PublicKey:           pe.PublicKey,
+						PresharedKey:        psk,
+						Endpoint:            pe.Endpoint,
+						AllowedIPs:          append([]string(nil), pe.AllowedIPs...),
+						PersistentKeepalive: pe.PersistentKeepalive,
+					})
+				}
+				cfg.Peers = peers
+			}
+		}
+		profile = Profile{ID: id, Name: name, Protocol: protocol, WG: cfg}
+		if verr := driver.Validate(profile); verr != nil {
+			return ProfileView{}, fmt.Errorf("invalid profile: %w", verr)
+		}
+		payload, err = json.Marshal(cfg)
+	}
 	if err != nil {
 		return ProfileView{}, fmt.Errorf("encode profile: %w", err)
 	}
@@ -366,7 +444,7 @@ func (m *Manager) EnsurePrepared(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	view, cfg, err := m.view(rec)
+	view, profile, err := m.view(rec)
 	if err != nil {
 		return err
 	}
@@ -383,7 +461,7 @@ func (m *Manager) EnsurePrepared(ctx context.Context, id string) error {
 	if out, uerr := commandRunner(ctx, "uci", "show", "network."+iface); uerr == nil && strings.Contains(out, "=interface") {
 		return nil
 	}
-	_, perr := driver.Prepare(ctx, Profile{ID: id, Name: rec.Name, Protocol: rec.Protocol, WG: cfg})
+	_, perr := driver.Prepare(ctx, profile)
 	return perr
 }
 
@@ -405,24 +483,21 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	rec, rerr := m.store.GetProfile(ctx, id)
+	proto := "wireguard"
+	fallbackName := id
+	if rerr == nil {
+		proto = rec.Protocol
+		fallbackName = rec.Name
+	}
+	driver := m.drivers[proto]
+	if driver == nil {
+		driver = m.drivers["wireguard"]
+	}
 	if conn, found, err := m.store.ConnectionByProfile(ctx, id); err == nil && found {
-		driver := m.drivers["wireguard"]
-		if ifc, ok := driver.(interface {
-			RemoveConfig(context.Context, string) error
-		}); ok {
-			_ = ifc.RemoveConfig(ctx, conn.Iface)
-		}
+		_ = driver.RemoveConfig(ctx, conn.Iface)
 	} else {
-		driver := m.drivers["wireguard"]
-		if ifc, ok := driver.(interface {
-			RemoveConfig(context.Context, string) error
-		}); ok {
-			fallbackName := id
-			if rec, rerr := m.store.GetProfile(ctx, id); rerr == nil {
-				fallbackName = rec.Name
-			}
-			_ = ifc.RemoveConfig(ctx, InterfaceName(fallbackName))
-		}
+		_ = driver.RemoveConfig(ctx, InterfaceName(fallbackName))
 	}
 	if err := m.store.DeleteProfile(ctx, id); err != nil {
 		return err
@@ -442,7 +517,7 @@ func (m *Manager) Connect(ctx context.Context, id string) (ConnectionView, error
 	if err != nil {
 		return ConnectionView{}, err
 	}
-	view, cfg, err := m.view(rec)
+	view, profile, err := m.view(rec)
 	if err != nil {
 		return ConnectionView{}, err
 	}
@@ -459,7 +534,6 @@ func (m *Manager) Connect(ctx context.Context, id string) (ConnectionView, error
 	}
 	_ = m.store.UpsertConnection(ctx, conn)
 
-	profile := Profile{ID: id, Name: rec.Name, Protocol: rec.Protocol, WG: cfg}
 	iface, cerr := driver.Connect(ctx, profile)
 	if iface != "" {
 		conn.Iface = iface
@@ -597,14 +671,36 @@ func (m *Manager) ListConnections(ctx context.Context) ([]ConnectionView, error)
 }
 
 // view decrypts and redacts a stored profile.
-func (m *Manager) view(rec storage.ProfileRecord) (ProfileView, wireguard.Config, error) {
+func (m *Manager) view(rec storage.ProfileRecord) (ProfileView, Profile, error) {
 	raw, err := m.box.Open(rec.ConfigEnc)
 	if err != nil {
-		return ProfileView{}, wireguard.Config{}, fmt.Errorf("decrypt profile %s: %w", rec.ID, err)
+		return ProfileView{}, Profile{}, fmt.Errorf("decrypt profile %s: %w", rec.ID, err)
 	}
+	if rec.Protocol == "openvpn" {
+		var ovpn openvpn.Config
+		if err := json.Unmarshal(raw, &ovpn); err != nil {
+			return ProfileView{}, Profile{}, fmt.Errorf("decode profile %s: %w", rec.ID, err)
+		}
+		view := ProfileView{
+			ID:        rec.ID,
+			Name:      rec.Name,
+			Provider:  rec.Provider,
+			Protocol:  rec.Protocol,
+			Enabled:   rec.Enabled,
+			Interface: InterfaceName(rec.Name),
+			Addresses: []string{},
+			Peers:     []PeerView{},
+			Remotes:   ovpn.Remotes,
+			NeedsAuth: ovpn.NeedsAuth,
+			CreatedAt: rec.CreatedAt,
+			UpdatedAt: rec.UpdatedAt,
+		}
+		return view, Profile{ID: rec.ID, Name: rec.Name, Protocol: rec.Protocol, OVPN: ovpn}, nil
+	}
+
 	var cfg wireguard.Config
 	if err := json.Unmarshal(raw, &cfg); err != nil {
-		return ProfileView{}, cfg, fmt.Errorf("decode profile %s: %w", rec.ID, err)
+		return ProfileView{}, Profile{}, fmt.Errorf("decode profile %s: %w", rec.ID, err)
 	}
 
 	safe := cfg.Redacted()
@@ -633,7 +729,7 @@ func (m *Manager) view(rec storage.ProfileRecord) (ProfileView, wireguard.Config
 			HasPresharedKey:     i < len(cfg.Peers) && cfg.Peers[i].PresharedKey != "",
 		})
 	}
-	return view, cfg, nil
+	return view, Profile{ID: rec.ID, Name: rec.Name, Protocol: rec.Protocol, WG: cfg}, nil
 }
 
 func newID() (string, error) {

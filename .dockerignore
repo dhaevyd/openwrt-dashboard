@@ -4,5 +4,7 @@ node_modules
 .claude
 .env
 .env.*
+data
+data/
 tsconfig.tsbuildinfo
 *.log

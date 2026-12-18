@@ -51,9 +51,9 @@ var all = []Provider{
 	},
 	adapter{
 		name:        "openvpn",
-		description: "OpenVPN profile (.ovpn) — driver not implemented yet",
+		description: "OpenVPN client profile (.ovpn) with inline certificates",
 		protocol:    "openvpn",
-		tunnelReady: false,
+		tunnelReady: true,
 		caps:        Capabilities{ConfigImport: true},
 	},
 	adapter{

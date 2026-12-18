@@ -154,7 +154,7 @@ function GroupSection({ group, defaultOpen }: { group: Group; defaultOpen: boole
 }
 
 function BlockSection({ devices }: { devices: BlockDevice[] }) {
-  const [open, setOpen] = useState(devices.length > 0);
+  const [open, setOpen] = useState(false);
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <div>
@@ -323,7 +323,7 @@ export function StorageClient({ initial }: { initial: StorageData }) {
       <Card className="p-4 divide-y divide-[var(--border)]">
         {groups.map((g, i) => (
           <div key={g.id} className={i > 0 ? "pt-4" : ""}>
-            <GroupSection group={g} defaultOpen={!g.empty} />
+            <GroupSection group={g} defaultOpen={false} />
           </div>
         ))}
       </Card>

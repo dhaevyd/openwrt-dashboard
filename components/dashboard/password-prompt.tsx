@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useState } from "react";
 import { KeyRound, X } from "lucide-react";
+import { useEscape } from "@/lib/use-escape";
 
 export type PasswordPromptRequest = {
   title: string;
@@ -23,11 +24,15 @@ export function PasswordPromptProvider({ children }: { children: React.ReactNode
     });
   }, []);
 
-  const close = (result: string | null) => {
-    pending?.resolve(result);
-    setPending(null);
+  const close = useCallback((result: string | null) => {
+    setPending((cur) => {
+      cur?.resolve(result);
+      return null;
+    });
     setValue("");
-  };
+  }, []);
+
+  useEscape(Boolean(pending), () => close(null));
 
   return (
     <PasswordPromptContext.Provider value={ask}>

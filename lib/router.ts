@@ -41,11 +41,144 @@ export function invalidateRouterAuth(): void {
   tokenExpiry = 0;
 }
 
-// Short-lived AdGuard cache for expensive endpoints (see adguard()).
-const AG_CACHE_TTL = 45_000;
-const AG_CACHE_PATHS = new Set(["/control/stats"]);
-const agCache = new Map<string, { t: number; v: unknown }>();
-const agInflight = new Map<string, Promise<unknown>>();
+// Shared SWR cache across Next.js route chunks (freshMs = serve directly,
+// staleMs = serve stale immediately and refresh in background).
+type CacheEntry = { t: number; v: unknown };
+type CacheState = {
+  ubus: Map<string, CacheEntry>;
+  ubusInflight: Map<string, Promise<unknown>>;
+  ag: Map<string, CacheEntry>;
+  agInflight: Map<string, Promise<unknown>>;
+  warmed: boolean;
+};
+
+const g = globalThis as typeof globalThis & { __d4rkRouterCache?: CacheState };
+const cache: CacheState = (g.__d4rkRouterCache ??= {
+  ubus: new Map(),
+  ubusInflight: new Map(),
+  ag: new Map(),
+  agInflight: new Map(),
+  warmed: false,
+});
+
+const READ_ONLY_UBUS_METHODS = new Set([
+  "board", "info", "dump", "status", "get", "list", "read", "assoclist",
+  "getHostHints", "getDHCPLeases", "getMountPoints", "getProcessList",
+  "getConntrackList", "getTimezones", "get_features", "packagelist", "log", "stat",
+]);
+
+function ubusTtl(object: string, method: string): { freshMs: number; staleMs: number } | null {
+  if (!READ_ONLY_UBUS_METHODS.has(method)) return null;
+  if (object === "system" && method === "board") return { freshMs: 60_000, staleMs: 600_000 };
+  if (object === "uci" && method === "get") return { freshMs: 20_000, staleMs: 300_000 };
+  if (method === "getTimezones" || method === "get_features" || method === "packagelist") {
+    return { freshMs: 60_000, staleMs: 600_000 };
+  }
+  if (object === "system" && method === "info") return { freshMs: 4_000, staleMs: 60_000 };
+  if (object === "network.device" && method === "status") return { freshMs: 4_000, staleMs: 60_000 };
+  if (method === "getProcessList" || method === "getConntrackList" || method === "log") {
+    return { freshMs: 5_000, staleMs: 60_000 };
+  }
+  return { freshMs: 8_000, staleMs: 120_000 };
+}
+
+function adguardTtl(path: string): { freshMs: number; staleMs: number } {
+  if (path === "/control/stats") return { freshMs: 45_000, staleMs: 600_000 };
+  if (path.startsWith("/control/querylog")) return { freshMs: 8_000, staleMs: 120_000 };
+  return { freshMs: 25_000, staleMs: 300_000 };
+}
+
+/** Clear cached router RPCs after any mutating action. */
+export function invalidateRouterCache(): void {
+  cache.ubus.clear();
+}
+
+/** Clear cached AdGuard GETs after any mutating action. */
+export function invalidateAdguardCache(): void {
+  cache.ag.clear();
+}
+
+function stableKey(object: string, method: string, params: Record<string, unknown>): string {
+  const keys = Object.keys(params).sort();
+  if (keys.length === 0) return `${object}.${method}`;
+  const sorted: Record<string, unknown> = {};
+  for (const k of keys) sorted[k] = params[k];
+  return `${object}.${method}:${JSON.stringify(sorted)}`;
+}
+
+async function swr<T>(
+  store: Map<string, CacheEntry>,
+  inflight: Map<string, Promise<unknown>>,
+  key: string,
+  ttl: { freshMs: number; staleMs: number },
+  fetcher: () => Promise<T>,
+): Promise<T> {
+  const now = Date.now();
+  const hit = store.get(key);
+  const age = hit ? now - hit.t : Infinity;
+
+  if (hit && age < ttl.freshMs) return hit.v as T;
+
+  const run = () => {
+    const existing = inflight.get(key);
+    if (existing) return existing as Promise<T>;
+    const p = fetcher()
+      .then((v) => {
+        store.set(key, { t: Date.now(), v });
+        return v;
+      })
+      .finally(() => inflight.delete(key));
+    inflight.set(key, p);
+    return p;
+  };
+
+  if (hit && age < ttl.staleMs) {
+    // Serve stale immediately; refresh once in background.
+    run().catch(() => {});
+    return hit.v as T;
+  }
+
+  return run();
+}
+
+/** Pre-warm slow & shared router/AdGuard endpoints in the background. */
+export function warmRouterCache(): void {
+  if (cache.warmed || !routerUrl() || process.env.NEXT_PHASE === "phase-production-build") return;
+  cache.warmed = true;
+
+  const warmPass = () => {
+    const tasks: Promise<unknown>[] = [
+      ubus("system", "board"),
+      ubus("system", "info"),
+      ubus("network.interface", "dump"),
+      ubus("luci-rpc", "getHostHints", {}),
+      ubus("luci-rpc", "getDHCPLeases", {}),
+      ubus("luci", "getMountPoints", {}),
+      ubus("uci", "get", { config: "firewall" }),
+      ubus("uci", "get", { config: "network" }),
+      ubus("uci", "get", { config: "dhcp" }),
+      ubus("uci", "get", { config: "wireless" }),
+      ubus("rc", "list", {}),
+      ubus("rpc-sys", "packagelist", {}),
+      ubus("luci", "getTimezones", {}),
+      adguard("/control/stats"),
+      adguard("/control/status"),
+      adguard("/control/rewrite/list"),
+      adguard("/control/filtering/status"),
+      adguard("/control/querylog?limit=200"),
+    ];
+    void Promise.allSettled(tasks);
+  };
+
+  // Run first warm pass shortly after boot, then refresh every 50s to keep pages instant.
+  const boot = setTimeout(warmPass, 250);
+  boot.unref?.();
+  const periodic = setInterval(warmPass, 50_000);
+  periodic.unref?.();
+}
+
+// Trigger background warming when the server module loads.
+warmRouterCache();
 
 async function getUbusToken(): Promise<string> {
   if (ubusToken && Date.now() < tokenExpiry) return ubusToken;
@@ -89,6 +222,20 @@ const UBUS_ERRORS: Record<number, string> = {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function ubus(object: string, method: string, params: Record<string, unknown> = {}): Promise<any> {
+  warmRouterCache();
+  const ttl = ubusTtl(object, method);
+  if (!ttl) {
+    const result = await ubusExec(object, method, params);
+    invalidateRouterCache();
+    return result;
+  }
+  return swr(cache.ubus, cache.ubusInflight, stableKey(object, method, params), ttl, () =>
+    ubusExec(object, method, params),
+  );
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function ubusExec(object: string, method: string, params: Record<string, unknown> = {}): Promise<any> {
   const t0 = Date.now();
   let data = await ubusCall(object, method, params);
   // rpcd drops every session when it restarts — re-login once and retry
@@ -131,23 +278,13 @@ async function ubusCall(object: string, method: string, params: Record<string, u
 }
 
 export async function adguard(path: string, method = "GET", body?: unknown) {
-  // AdGuard /control/stats is very slow on the router (~11s). Cache GETs of it
-  // for a short TTL so page navigation + client polling don't block on it.
-  if (method === "GET" && AG_CACHE_PATHS.has(path)) {
-    const hit = agCache.get(path);
-    if (hit && Date.now() - hit.t < AG_CACHE_TTL) return hit.v;
-    const pending = agInflight.get(path);
-    if (pending) return pending;
-    const p = adguardFetch(path, method, body)
-      .then((v) => {
-        agCache.set(path, { t: Date.now(), v });
-        return v;
-      })
-      .finally(() => agInflight.delete(path));
-    agInflight.set(path, p);
-    return p;
+  warmRouterCache();
+  if (method === "GET") {
+    return swr(cache.ag, cache.agInflight, path, adguardTtl(path), () => adguardFetch(path, method, body));
   }
-  return adguardFetch(path, method, body);
+  const res = await adguardFetch(path, method, body);
+  invalidateAdguardCache();
+  return res;
 }
 
 async function adguardFetch(path: string, method: string, body?: unknown) {

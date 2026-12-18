@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Route, Plus, Trash2, X, ShieldAlert, ShieldCheck, ToggleLeft, ToggleRight } from "lucide-react";
 import type { ProfileView } from "./vpn-manager";
+import { useConfirm, useToast } from "@/components/dashboard/ui-feedback";
 
 export type PolicyView = {
   ID: string;
@@ -68,6 +69,8 @@ export function RoutingPanel({
   profiles: ProfileView[];
 }) {
   const router = useRouter();
+  const askConfirm = useConfirm();
+  const toast = useToast();
   const [policies, setPolicies] = useState(initialPolicies);
   const [status, setStatus] = useState(initialStatus);
   const [devices, setDevices] = useState(initialDevices);
@@ -134,13 +137,19 @@ export function RoutingPanel({
   }
 
   async function removePolicy(id: string) {
-    if (!confirm("Delete this routing policy?\n\nThe ip rule and routing table entry for this policy will be removed from the router.")) return;
+    if (!(await askConfirm({
+      title: "Delete routing policy?",
+      description: "The ip rule and routing table entry for this policy will be removed from the router.",
+      confirmLabel: "Delete",
+      danger: true,
+    }))) return;
     setBusy(true);
     setError("");
     try {
       await api(`policies/${id}`, { method: "DELETE" });
       await load();
       router.refresh();
+      toast.success("Routing policy deleted");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

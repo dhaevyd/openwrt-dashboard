@@ -2,8 +2,11 @@
 
 export const SESSION_COOKIE = "d4rk_session";
 
-function secret(): string {
-  return process.env.AUTH_SECRET || process.env.VPN_API_TOKEN || "d4rk-insecure-dev-secret";
+function secret(): string | null {
+  const s = process.env.AUTH_SECRET || process.env.VPN_API_TOKEN;
+  if (s) return s;
+  if (process.env.NODE_ENV === "production") return null;
+  return "d4rk-insecure-dev-secret";
 }
 
 function hexToBytes(hex: string): Uint8Array<ArrayBuffer> | null {
@@ -32,10 +35,13 @@ export async function verifySessionToken(token: string | undefined | null): Prom
   const sigBytes = hexToBytes(sig);
   if (!sigBytes) return null;
 
+  const s = secret();
+  if (!s) return null;
+
   try {
     const key = await crypto.subtle.importKey(
       "raw",
-      new TextEncoder().encode(secret()),
+      new TextEncoder().encode(s),
       { name: "HMAC", hash: "SHA-256" },
       false,
       ["verify"],

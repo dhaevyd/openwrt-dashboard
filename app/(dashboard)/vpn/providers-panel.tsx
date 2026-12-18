@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Cloud, Plus, Trash2, X, Check, AlertTriangle, ChevronDown, Pencil } from "lucide-react";
 import { usePasswordPrompt } from "@/components/dashboard/password-prompt";
+import { useConfirm, useToast } from "@/components/dashboard/ui-feedback";
 
 export type Capabilities = {
   login: boolean;
@@ -89,6 +90,8 @@ export function ProvidersPanel({
 }) {
   const router = useRouter();
   const askPassword = usePasswordPrompt();
+  const askConfirm = useConfirm();
+  const toast = useToast();
   const [adapters, setAdapters] = useState(() => sortAdapters(initialAdapters));
   const [accounts, setAccounts] = useState(initialAccounts);
   const [open, setOpen] = useState(false);
@@ -150,6 +153,7 @@ export function ProvidersPanel({
       setOpen(false);
       await load();
       router.refresh();
+      toast.success("Provider added");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -184,6 +188,7 @@ export function ProvidersPanel({
       setEditing(null);
       await load();
       router.refresh();
+      toast.success("Provider updated");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -192,9 +197,12 @@ export function ProvidersPanel({
   }
 
   async function removeProvider(id: string, label: string) {
-    if (!confirm(
-      `Remove provider "${label}"?\n\nAny tunnels linked to this provider will have their WireGuard interfaces removed from the router when deleted. The provider record is removed now.\n\nThis cannot be undone.`
-    )) return;
+    if (!(await askConfirm({
+      title: `Remove provider "${label}"?`,
+      description: "Any tunnels linked to this provider will have their WireGuard interfaces removed from the router when deleted. The provider record is removed now.\n\nThis cannot be undone.",
+      confirmLabel: "Remove",
+      danger: true,
+    }))) return;
 
     const dashboardPassword = requireDashboardAuth
       ? await askPassword({
@@ -217,6 +225,7 @@ export function ProvidersPanel({
       }
       await load();
       router.refresh();
+      toast.success(`Provider "${label}" removed`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

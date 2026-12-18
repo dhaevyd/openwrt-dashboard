@@ -8,9 +8,12 @@ import {
   Users, Wifi, Monitor, ChevronUp, ChevronDown, ChevronsUpDown,
   MoreVertical, Pencil, Trash2, X, Save, Check, Zap,
   Server, Laptop, Smartphone, Tv, Printer, Router, Box, Container,
-  HardDrive, Gamepad2, Speaker, Camera, Globe,
+  HardDrive, Gamepad2, Speaker, Camera, Globe, Copy,
 } from "lucide-react";
 import type { RawClient, DeviceType } from "./page";
+import { useConfirm, useToast } from "@/components/dashboard/ui-feedback";
+import { DropdownItem, DropdownMenu } from "@/components/ui/dropdown-menu";
+import { useEscape } from "@/lib/use-escape";
 
 // ── Device type detection ─────────────────────────────────────────────────────
 
@@ -314,15 +317,6 @@ function RowMenu({ client, onEdit, onDelete }: {
 }) {
   const [open, setOpen] = useState(false);
   const [wolState, setWolState] = useState<"idle" | "sent">("idle");
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handler(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    if (open) document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [open]);
 
   async function handleWake() {
     setOpen(false);
@@ -336,48 +330,199 @@ function RowMenu({ client, onEdit, onDelete }: {
   }
 
   return (
-    <div ref={ref} className="relative">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="p-1.5 rounded-md text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-white/10 transition-colors"
-      >
-        {wolState === "sent"
-          ? <Zap className="w-4 h-4 text-green-400" />
-          : <MoreVertical className="w-4 h-4" />}
-      </button>
+    <div className="relative inline-flex">
       {wolState === "sent" && (
         <span className="absolute -top-5 right-0 text-xs text-green-400 whitespace-nowrap pointer-events-none">Sent!</span>
       )}
-
-      {open && (
-        <div className="absolute right-0 top-full mt-1 w-44 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-xl z-20 py-1 overflow-hidden">
+      <DropdownMenu
+        open={open}
+        onOpenChange={setOpen}
+        align="right"
+        minWidth={176}
+        trigger={
           <button
-            onClick={() => { setOpen(false); onEdit(); }}
-            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[var(--foreground)] hover:bg-white/10 transition-colors text-left"
+            type="button"
+            aria-label={`Actions for ${client.hostname}`}
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+            className="p-1.5 rounded-md text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-white/10 transition-colors"
           >
-            <Pencil className="w-3.5 h-3.5 text-indigo-400" />
-            Edit
+            {wolState === "sent"
+              ? <Zap className="w-4 h-4 text-green-400" />
+              : <MoreVertical className="w-4 h-4" />}
           </button>
-          {!client.online && (
-            <button
-              onClick={handleWake}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-yellow-400 hover:bg-yellow-500/10 transition-colors text-left"
+        }
+      >
+        <DropdownItem onClick={() => { setOpen(false); onEdit(); }}>
+          <Pencil className="w-3.5 h-3.5 text-indigo-400" />
+          Edit
+        </DropdownItem>
+        {!client.online && (
+          <DropdownItem tone="warning" onClick={handleWake}>
+            <Zap className="w-3.5 h-3.5" />
+            Wake on LAN
+          </DropdownItem>
+        )}
+        {client.isStatic && (
+          <DropdownItem tone="danger" onClick={() => { setOpen(false); onDelete(); }}>
+            <Trash2 className="w-3.5 h-3.5" />
+            Remove reservation
+          </DropdownItem>
+        )}
+      </DropdownMenu>
+    </div>
+  );
+}
+
+// ── UniFi-Style Slide-Over Client Inspector ───────────────────────────────────
+function ClientInspector({
+  client,
+  onClose,
+  onEdit,
+  onDelete,
+  onWake,
+  onCopy,
+}: {
+  client: RawClient;
+  onClose: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  onWake: () => void;
+  onCopy: (label: string, val: string) => void;
+}) {
+  useEscape(true, onClose);
+  const type = client.deviceType ?? detectType(client.hostname, client.mac);
+  const typeLabel = DEVICE_TYPES.find((t) => t.value === type)?.label ?? "Device";
+
+  return (
+    <div
+      className="fixed inset-0 z-[65] flex justify-end bg-black/50 backdrop-blur-[2px]"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Inspect ${client.hostname}`}
+        className="w-full max-w-sm h-full bg-[var(--surface)] border-l border-[var(--border)] shadow-2xl flex flex-col"
+      >
+        <div className="flex items-start justify-between gap-3 px-5 py-5 border-b border-[var(--border)]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 ${
+                client.online
+                  ? "bg-blue-500/15 border-blue-500/30 text-blue-400"
+                  : "bg-[var(--nav-hover)] border-[var(--border)] text-[var(--foreground-muted)]"
+              }`}
             >
-              <Zap className="w-3.5 h-3.5" />
-              Wake on LAN
-            </button>
-          )}
-          {client.isStatic && (
-            <button
-              onClick={() => { setOpen(false); onDelete(); }}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-400 hover:bg-red-500/10 transition-colors text-left"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              Remove reservation
-            </button>
-          )}
+              <DeviceIcon type={type} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-base font-semibold truncate">{client.hostname}</h3>
+              <div className="flex items-center gap-2 mt-0.5">
+                <span className="inline-flex items-center gap-1.5 text-xs">
+                  <span className={`w-1.5 h-1.5 rounded-full ${client.online ? "bg-emerald-400" : "bg-zinc-500"}`} />
+                  <span className={client.online ? "text-emerald-400" : "text-[var(--foreground-muted)]"}>
+                    {client.online ? "Online" : "Offline"}
+                  </span>
+                </span>
+                <span className="text-xs text-[var(--foreground-muted)]">· {typeLabel}</span>
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close inspector"
+            className="p-1.5 rounded-lg text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
-      )}
+
+        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--background)]/60 divide-y divide-[var(--border)] text-xs">
+            <div className="flex items-center justify-between px-3.5 py-3">
+              <span className="text-[var(--foreground-muted)]">IP Address</span>
+              <div className="flex items-center gap-1.5">
+                <span className="font-mono text-indigo-300">{client.ip || "—"}</span>
+                {client.ip && (
+                  <button
+                    type="button"
+                    onClick={() => onCopy("IP", client.ip)}
+                    aria-label="Copy IP"
+                    className="p-1 rounded hover:bg-[var(--nav-hover)] text-[var(--foreground-muted)] hover:text-[var(--foreground)]"
+                  >
+                    <Copy className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between px-3.5 py-3">
+              <span className="text-[var(--foreground-muted)]">MAC Address</span>
+              <div className="flex items-center gap-1.5">
+                <span className="font-mono text-[var(--foreground)]">{client.mac}</span>
+                <button
+                  type="button"
+                  onClick={() => onCopy("MAC", client.mac)}
+                  aria-label="Copy MAC"
+                  className="p-1 rounded hover:bg-[var(--nav-hover)] text-[var(--foreground-muted)] hover:text-[var(--foreground)]"
+                >
+                  <Copy className="w-3 h-3" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between px-3.5 py-3">
+              <span className="text-[var(--foreground-muted)]">Connection</span>
+              <Badge variant={client.wifi ? "accent" : "muted"}>
+                {client.wifi ? "WiFi" : "Ethernet"}
+              </Badge>
+            </div>
+
+            <div className="flex items-center justify-between px-3.5 py-3">
+              <span className="text-[var(--foreground-muted)]">DHCP Lease</span>
+              <Badge variant={client.isStatic ? "accent" : "muted"}>
+                {client.isStatic ? "Static Reserved" : "Dynamic"}
+              </Badge>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-[var(--foreground-muted)]">
+              Actions
+            </p>
+            <button
+              type="button"
+              onClick={() => { onClose(); onEdit(); }}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 text-xs font-medium transition-colors"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              Edit Device & Reservation
+            </button>
+            {!client.online && (
+              <button
+                type="button"
+                onClick={onWake}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-medium transition-colors"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                Send Wake-on-LAN Packet
+              </button>
+            )}
+            {client.isStatic && (
+              <button
+                type="button"
+                onClick={() => { onClose(); onDelete(); }}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 text-xs font-medium transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Remove Static Reservation
+              </button>
+            )}
+          </div>
+        </div>
+      </aside>
     </div>
   );
 }
@@ -387,11 +532,14 @@ const POLL_INTERVAL = 30_000;
 
 export function ClientsTable({ clients: initial }: { clients: RawClient[] }) {
   const router = useRouter();
+  const askConfirm = useConfirm();
+  const toast = useToast();
   const [clients, setClients] = useState(initial);
   const [sortKey, setSortKey] = useState<SortKey>("status");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [editing, setEditing] = useState<RawClient | null>(null);
-  const [hideOffline, setHideOffline] = useState(false);
+  const [inspecting, setInspecting] = useState<RawClient | null>(null);
+  const [hideOffline, setHideOffline] = useState(true);
 
   // Sync local state when server re-fetches (after refresh)
   useEffect(() => { setClients(initial); }, [initial]);
@@ -411,7 +559,12 @@ export function ClientsTable({ clients: initial }: { clients: RawClient[] }) {
 
   async function handleDelete(client: RawClient) {
     if (!client.configId) return;
-    if (!confirm(`Remove static reservation for ${client.hostname}?`)) return;
+    if (!(await askConfirm({
+      title: `Remove static reservation?`,
+      description: `Remove DHCP reservation for ${client.hostname}.`,
+      confirmLabel: "Remove",
+      danger: true,
+    }))) return;
     const res = await fetch("/api/router/action", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -421,6 +574,9 @@ export function ClientsTable({ clients: initial }: { clients: RawClient[] }) {
       setClients((cs) => cs.map((c) =>
         c.mac === client.mac ? { ...c, isStatic: false, configId: undefined } : c
       ));
+      toast.success(`Removed reservation for ${client.hostname}`);
+    } else {
+      toast.error("Failed to remove reservation");
     }
   }
 
@@ -497,7 +653,11 @@ export function ClientsTable({ clients: initial }: { clients: RawClient[] }) {
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
                 {sorted.map((c) => (
-                  <tr key={c.mac} className="hover:bg-white/[0.02] transition-colors group">
+                  <tr
+                    key={c.mac}
+                    onClick={() => setInspecting(c)}
+                    className="hover:bg-white/[0.03] transition-colors group cursor-pointer"
+                  >
                     <td className="py-3 pr-6">
                       <div className="flex items-center gap-2">
                         <span className={c.online ? "text-indigo-400" : "text-[var(--foreground-muted)]"}>
@@ -526,7 +686,7 @@ export function ClientsTable({ clients: initial }: { clients: RawClient[] }) {
                         </span>
                       </div>
                     </td>
-                    <td className="py-3 pl-2">
+                    <td className="py-3 pl-2" onClick={(e) => e.stopPropagation()}>
                       <RowMenu
                         client={c}
                         onEdit={() => setEditing(c)}
@@ -540,6 +700,27 @@ export function ClientsTable({ clients: initial }: { clients: RawClient[] }) {
           </div>
         </Card>
       </div>
+
+      {inspecting && (
+        <ClientInspector
+          client={clients.find((x) => x.mac === inspecting.mac) ?? inspecting}
+          onClose={() => setInspecting(null)}
+          onEdit={() => setEditing(inspecting)}
+          onDelete={() => handleDelete(inspecting)}
+          onWake={async () => {
+            await fetch("/api/router/action", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "wol_send", params: { mac: inspecting.mac } }),
+            });
+            toast.success(`Wake-on-LAN sent to ${inspecting.hostname}`);
+          }}
+          onCopy={(label, val) => {
+            void navigator.clipboard?.writeText(val);
+            toast.info(`Copied ${label}: ${val}`);
+          }}
+        />
+      )}
 
       {editing && (
         <EditModal

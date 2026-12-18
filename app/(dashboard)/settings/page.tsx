@@ -10,6 +10,7 @@ import { TimezonePicker } from "./timezone-picker";
 import { PackageList } from "./package-list";
 import { DashboardNameForm } from "./dashboard-name-form";
 import { DashboardCredentialsForm } from "./dashboard-credentials-form";
+import { SettingsTabs } from "./settings-tabs";
 import { authEnabled, getAuthUser, usesEnvCredentials } from "@/lib/auth";
 
 type ProcdServices = Record<string, { instances?: Record<string, { running?: boolean }> }>;
@@ -59,22 +60,10 @@ export default async function SettingsPage() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     .sort((a: any, b: any) => a.name.localeCompare(b.name));
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Settings</h1>
-        <p className="text-sm text-[var(--foreground-muted)] mt-0.5">System configuration and actions</p>
-      </div>
+  const packageCount = packageResult?.packages ? Object.keys(packageResult.packages).length : 0;
 
-      {/* Dashboard */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Dashboard</CardTitle>
-          <Router className="w-4 h-4 text-[var(--foreground-muted)]" />
-        </CardHeader>
-        <DashboardNameForm initialName={dashboardName} />
-      </Card>
-
+  const generalTab = (
+    <>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Router Info */}
         <Card>
@@ -90,66 +79,32 @@ export default async function SettingsPage() {
               ["Firmware", board?.release?.description ?? "—"],
               ["Kernel", board?.kernel ?? "—"],
             ].map(([key, val]) => (
-              <div key={key} className="flex items-center justify-between">
-                <span className="text-[var(--foreground-muted)] text-xs">{key}</span>
-                <span className="font-mono text-xs bg-[var(--nav-hover)] px-2 py-1 rounded">{val}</span>
+              <div key={key} className="flex items-center justify-between gap-2">
+                <span className="text-[var(--foreground-muted)] text-xs shrink-0">{key}</span>
+                <span className="font-mono text-xs bg-[var(--nav-hover)] px-2 py-1 rounded truncate">{val}</span>
               </div>
             ))}
           </div>
         </Card>
 
-        {/* System Actions */}
-        <Card>
-          <CardHeader>
-            <CardTitle>System Actions</CardTitle>
-          </CardHeader>
-          <div className="space-y-3">
+        {/* Dashboard + System Actions */}
+        <div className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Dashboard</CardTitle>
+              <Router className="w-4 h-4 text-[var(--foreground-muted)]" />
+            </CardHeader>
+            <DashboardNameForm initialName={dashboardName} />
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>System Actions</CardTitle>
+            </CardHeader>
             <RebootButton requireDashboardAuth={showAuthSettings} />
-          </div>
-        </Card>
+          </Card>
+        </div>
       </div>
-
-      {showAuthSettings && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Dashboard Login</CardTitle>
-            <KeyRound className="w-4 h-4 text-[var(--foreground-muted)]" />
-          </CardHeader>
-          <p className="text-xs text-[var(--foreground-muted)] mb-3">
-            Credentials for this dashboard only. Default username is <span className="font-mono">admin</span>; both
-            username and password can be changed here. Stored hashed in the dashboard data volume.
-          </p>
-          {envManagedAuth && (
-            <p className="text-xs text-amber-400/90 mb-3">
-              Env <span className="font-mono">DASHBOARD_USER</span> / <span className="font-mono">DASHBOARD_PASS</span>{" "}
-              overrides this when changed; otherwise edits here persist.
-            </p>
-          )}
-          <DashboardCredentialsForm initialUsername={appUsername} />
-        </Card>
-      )}
-
-      {/* Router root password */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Router Root Password</CardTitle>
-          <KeyRound className="w-4 h-4 text-[var(--foreground-muted)]" />
-        </CardHeader>
-        <p className="text-xs text-[var(--foreground-muted)] mb-3">
-          Changes the <span className="font-semibold">router&apos;s</span> root password over ubus
-          (<span className="font-mono">luci.setPassword</span>). This is not the dashboard login.
-        </p>
-        <PasswordForm requireDashboardAuth={showAuthSettings} />
-      </Card>
-
-      {/* Services */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Init Services ({serviceList.length})</CardTitle>
-          <Layers className="w-4 h-4 text-[var(--foreground-muted)]" />
-        </CardHeader>
-        <ServiceList services={serviceList as Parameters<typeof ServiceList>[0]["services"]} />
-      </Card>
 
       {/* Timezone */}
       {Object.keys(timezoneMap).length > 0 && (
@@ -159,22 +114,6 @@ export default async function SettingsPage() {
             <Globe className="w-4 h-4 text-[var(--foreground-muted)]" />
           </CardHeader>
           <TimezonePicker timezones={timezoneMap} currentTz={currentTz} />
-        </Card>
-      )}
-
-      {/* Installed Packages */}
-      {packageResult?.packages && (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              Installed Packages
-              <span className="ml-2 px-1.5 py-0.5 rounded text-xs font-normal bg-white/10 text-[var(--foreground-muted)]">
-                {Object.keys(packageResult.packages).length}
-              </span>
-            </CardTitle>
-            <Package className="w-4 h-4 text-[var(--foreground-muted)]" />
-          </CardHeader>
-          <PackageList packages={packageResult.packages as Record<string, string>} />
         </Card>
       )}
 
@@ -223,6 +162,85 @@ export default async function SettingsPage() {
           </p>
         </div>
       </Card>
+    </>
+  );
+
+  const securityTab = (
+    <div className={`grid grid-cols-1 ${showAuthSettings ? "md:grid-cols-2" : ""} gap-4`}>
+      {showAuthSettings && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Dashboard Login</CardTitle>
+            <KeyRound className="w-4 h-4 text-[var(--foreground-muted)]" />
+          </CardHeader>
+          <p className="text-xs text-[var(--foreground-muted)] mb-3">
+            Credentials for this dashboard only. Default username is <span className="font-mono">admin</span>; both
+            username and password can be changed here. Stored hashed in the dashboard data volume.
+          </p>
+          {envManagedAuth && (
+            <p className="text-xs text-amber-400/90 mb-3">
+              Env <span className="font-mono">DASHBOARD_USER</span> / <span className="font-mono">DASHBOARD_PASS</span>{" "}
+              overrides this when changed; otherwise edits here persist.
+            </p>
+          )}
+          <DashboardCredentialsForm initialUsername={appUsername} />
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Router Root Password</CardTitle>
+          <KeyRound className="w-4 h-4 text-[var(--foreground-muted)]" />
+        </CardHeader>
+        <p className="text-xs text-[var(--foreground-muted)] mb-3">
+          Changes the <span className="font-semibold">router&apos;s</span> root password over ubus
+          (<span className="font-mono">luci.setPassword</span>). This is not the dashboard login.
+        </p>
+        <PasswordForm requireDashboardAuth={showAuthSettings} />
+      </Card>
+    </div>
+  );
+
+  const servicesTab = (
+    <Card>
+      <CardHeader>
+        <CardTitle>Init Services ({serviceList.length})</CardTitle>
+        <Layers className="w-4 h-4 text-[var(--foreground-muted)]" />
+      </CardHeader>
+      <ServiceList services={serviceList as Parameters<typeof ServiceList>[0]["services"]} />
+    </Card>
+  );
+
+  const packagesTab = packageResult?.packages ? (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          Installed Packages
+          <span className="ml-2 px-1.5 py-0.5 rounded text-xs font-normal bg-white/10 text-[var(--foreground-muted)]">
+            {packageCount}
+          </span>
+        </CardTitle>
+        <Package className="w-4 h-4 text-[var(--foreground-muted)]" />
+      </CardHeader>
+      <PackageList packages={packageResult.packages as Record<string, string>} />
+    </Card>
+  ) : null;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold">Settings</h1>
+        <p className="text-sm text-[var(--foreground-muted)] mt-0.5">System configuration and actions</p>
+      </div>
+
+      <SettingsTabs
+        serviceCount={serviceList.length}
+        packageCount={packageCount}
+        general={generalTab}
+        security={securityTab}
+        services={servicesTab}
+        packages={packagesTab}
+      />
     </div>
   );
 }

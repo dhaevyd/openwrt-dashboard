@@ -32,11 +32,13 @@ func ValidateLeases(leases []StaticLease) error {
 	seenIP := map[string]bool{}
 	seenMAC := map[string]bool{}
 	for i, l := range leases {
-		if l.Hostname == "" {
+		if l.Hostname == "" || len(l.Hostname) > 63 {
 			return fmt.Errorf("lease %d: hostname is required", i)
 		}
-		if strings.ContainsAny(l.Hostname, " _") {
-			return fmt.Errorf("lease %d (%s): hostname must not contain spaces or underscores", i, l.Hostname)
+		for _, r := range l.Hostname {
+			if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-') {
+				return fmt.Errorf("lease %d (%s): hostname may only contain letters, digits and hyphens", i, l.Hostname)
+			}
 		}
 		ip := net.ParseIP(l.IP)
 		if ip == nil {
@@ -45,10 +47,11 @@ func ValidateLeases(leases []StaticLease) error {
 		if !allowedSubnet.Contains(ip) {
 			return fmt.Errorf("lease %d (%s): IP %s is not in 192.168.2.0/24", i, l.Hostname, l.IP)
 		}
-		mac := strings.ToLower(strings.TrimSpace(l.MAC))
-		if len(mac) != 17 || strings.Count(mac, ":") != 5 {
+		hw, err := net.ParseMAC(strings.TrimSpace(l.MAC))
+		if err != nil || len(hw) != 6 {
 			return fmt.Errorf("lease %d (%s): invalid MAC %q", i, l.Hostname, l.MAC)
 		}
+		mac := strings.ToLower(hw.String())
 		key := ip.String()
 		if seenIP[key] {
 			return fmt.Errorf("lease %d (%s): duplicate IP %s", i, l.Hostname, key)

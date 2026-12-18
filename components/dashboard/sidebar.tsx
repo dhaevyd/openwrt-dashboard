@@ -7,9 +7,10 @@ import { clsx } from "clsx";
 import {
   LayoutDashboard, Users, Network, Shield, ShieldAlert, Wifi,
   Settings, Activity, TerminalSquare, Sun, Moon, Menu, X,
-  HardDrive, Container, Lock, LogOut,
+  HardDrive, Container, Lock, LogOut, Search,
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
+import { useEscape } from "@/lib/use-escape";
 
 function LogoMark() {
   // eslint-disable-next-line @next/next/no-img-element
@@ -61,6 +62,7 @@ export function Sidebar({
   const router = useRouter();
   const { theme, toggle } = useTheme();
   const [open, setOpen] = useState(false);
+  useEscape(open, () => setOpen(false));
 
   const logout = async () => {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
@@ -207,7 +209,21 @@ export function Sidebar({
           <div className="text-sm font-semibold text-[var(--foreground)]">{routerName}</div>
         </Link>
 
-        <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
+        <div className="px-3 pt-3">
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event("d4rk:open-palette"))}
+            className="w-full flex items-center justify-between px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]/60 text-xs text-[var(--foreground-muted)] hover:text-[var(--foreground)] hover:bg-[var(--nav-hover)] transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <Search className="w-3.5 h-3.5" />
+              Quick jump
+            </span>
+            <kbd className="text-[10px] font-mono opacity-70">⌘K</kbd>
+          </button>
+        </div>
+
+        <nav className="flex-1 px-3 py-2 space-y-0.5 overflow-y-auto">
           <NavLinks />
         </nav>
 

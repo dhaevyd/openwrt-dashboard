@@ -6,15 +6,24 @@ const MAX_ATTEMPTS = 5;
 const attempts = new Map<string, { count: number; resetAt: number }>();
 
 function clientKey(req: Request): string {
-  return (
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
-    "unknown"
-  );
+  if (process.env.TRUST_PROXY === "true") {
+    return (
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      req.headers.get("x-real-ip") ||
+      "global"
+    );
+  }
+  // Without a trusted reverse proxy, forwarding headers are client-spoofable.
+  return "global";
 }
 
 function rateLimited(key: string): { limited: boolean; retryAfter: number } {
   const now = Date.now();
+  if (attempts.size > 500) {
+    for (const [k, v] of attempts) {
+      if (v.resetAt <= now) attempts.delete(k);
+    }
+  }
   const rec = attempts.get(key);
   if (!rec || rec.resetAt <= now) {
     attempts.set(key, { count: 1, resetAt: now + WINDOW_MS });

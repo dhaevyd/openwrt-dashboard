@@ -14,6 +14,8 @@ type createProfileRequest struct {
 	Provider string `json:"provider"`
 	Protocol string `json:"protocol"`
 	Config   string `json:"config"`
+	Username string `json:"username"`
+	Password string `json:"password"`
 }
 
 func (s *Server) handleListProfiles(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +48,7 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		protocol := req.Protocol
 		if protocol == "" {
-			protocol = "wireguard"
+			protocol = tunnels.DetectProtocol(req.Config)
 		}
 		if account.Protocol != "" && account.Protocol != protocol {
 			writeError(w, http.StatusBadRequest,
@@ -65,6 +67,8 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 		Provider: req.Provider,
 		Protocol: req.Protocol,
 		Config:   req.Config,
+		Username: req.Username,
+		Password: req.Password,
 	})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())

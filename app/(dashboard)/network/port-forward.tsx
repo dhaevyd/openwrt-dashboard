@@ -3,6 +3,8 @@ import { useState } from "react";
 import { Trash2, Plus, Pencil, Check, X, ArrowRightLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { useConfirm, useToast } from "@/components/dashboard/ui-feedback";
+import { useEscape } from "@/lib/use-escape";
 
 type Rule = { id: string; name: string; src_dport: string; dest_ip: string; dest_port: string; proto: string };
 type FormState = { name: string; src_dport: string; dest_ip: string; dest_port: string; proto: string };
@@ -53,6 +55,8 @@ function RuleFormFields({ form, onChange }: { form: FormState; onChange: (f: For
 }
 
 export function PortForward({ rules: initial }: { rules: Rule[] }) {
+  const askConfirm = useConfirm();
+  const toast = useToast();
   const [rules, setRules] = useState(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -60,6 +64,12 @@ export function PortForward({ rules: initial }: { rules: Rule[] }) {
   const [form, setForm] = useState<FormState>(EMPTY);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<FormState>(EMPTY);
+
+  useEscape(showAdd || Boolean(editingId), () => {
+    setShowAdd(false);
+    setEditingId(null);
+    setError("");
+  });
 
   function openAdd() { setForm(EMPTY); setError(""); setShowAdd(true); }
   function closeAdd() { setShowAdd(false); setError(""); }
@@ -101,11 +111,16 @@ export function PortForward({ rules: initial }: { rules: Rule[] }) {
   }
 
   async function deleteRule(id: string) {
-    if (!confirm("Delete this port forwarding rule?")) return;
+    if (!(await askConfirm({ title: "Delete port forwarding rule?", confirmLabel: "Delete", danger: true }))) return;
     setBusy(id); setError("");
     const res = await routerAction("port_forward_delete", { configId: id });
-    if (res.ok) setRules((r) => r.filter((x) => x.id !== id));
-    else setError(res.error ?? "Delete failed");
+    if (res.ok) {
+      setRules((r) => r.filter((x) => x.id !== id));
+      toast.success("Port forwarding rule deleted");
+    } else {
+      setError(res.error ?? "Delete failed");
+      toast.error(res.error ?? "Delete failed");
+    }
     setBusy(null);
   }
 

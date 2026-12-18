@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Box, Play, Square, RotateCcw, Trash2, RefreshCw, Container as ContainerIcon } from "lucide-react";
+import { useConfirm, useToast } from "@/components/dashboard/ui-feedback";
 
 export type Container = {
   name: string;
@@ -24,6 +25,8 @@ async function post(action: string, params: Record<string, unknown> = {}) {
 
 export function ContainersClient({ containers }: { containers: Container[] }) {
   const router = useRouter();
+  const askConfirm = useConfirm();
+  const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,8 +44,14 @@ export function ContainersClient({ containers }: { containers: Container[] }) {
   }
 
   async function remove(name: string) {
-    if (!confirm(`Delete container "${name}"? This permanently destroys it.`)) return;
+    if (!(await askConfirm({
+      title: `Delete container "${name}"?`,
+      description: "This permanently destroys the container.",
+      confirmLabel: "Delete",
+      danger: true,
+    }))) return;
     await run(name, "container_delete", {});
+    toast.success(`Container "${name}" deleted`);
   }
 
   return (

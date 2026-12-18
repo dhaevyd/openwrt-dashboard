@@ -5,6 +5,7 @@ package routing
 
 import (
 	"fmt"
+	"net"
 	"sort"
 	"strings"
 
@@ -98,16 +99,17 @@ func Render(in RenderInput) (string, []RenderedPolicy, bool, error) {
 			// expressed as the whole IPv4 space.
 			rp.Sources = []string{"0.0.0.0/0"}
 		case "device":
-			mac := strings.ToUpper(strings.TrimSpace(p.Target))
-			if len(mac) != 17 || strings.Count(mac, ":") != 5 {
+			hw, err := net.ParseMAC(strings.TrimSpace(p.Target))
+			if err != nil || len(hw) != 6 {
 				return "", nil, false, fmt.Errorf("policy %s: invalid MAC %q", p.ID, p.Target)
 			}
-			rp.Sources = []string{mac}
+			rp.Sources = []string{strings.ToUpper(hw.String())}
 		case "network":
-			if !strings.Contains(p.Target, "/") {
-				return "", nil, false, fmt.Errorf("policy %s: network scope needs a CIDR target, got %q", p.ID, p.Target)
+			_, ipNet, err := net.ParseCIDR(strings.TrimSpace(p.Target))
+			if err != nil {
+				return "", nil, false, fmt.Errorf("policy %s: network scope needs a valid CIDR target, got %q", p.ID, p.Target)
 			}
-			rp.Sources = []string{strings.TrimSpace(p.Target)}
+			rp.Sources = []string{ipNet.String()}
 		default:
 			return "", nil, false, fmt.Errorf("policy %s: unknown scope %q", p.ID, p.Scope)
 		}

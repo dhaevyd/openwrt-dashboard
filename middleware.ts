@@ -17,10 +17,32 @@ function logRequest(method: string, path: string, status: number, ms: number) {
   }
 }
 
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+function sameOrigin(req: NextRequest): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return true;
+  try {
+    const originHost = new URL(origin).host;
+    const expectedHost =
+      req.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+      req.headers.get("host") ||
+      req.nextUrl.host;
+    return originHost === expectedHost;
+  } catch {
+    return false;
+  }
+}
+
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const isApi = pathname.startsWith("/api/");
   const t0 = Date.now();
+
+  if (isApi && MUTATING_METHODS.has(req.method) && !sameOrigin(req)) {
+    logRequest(req.method, pathname, 403, Date.now() - t0);
+    return NextResponse.json({ error: "forbidden origin" }, { status: 403 });
+  }
 
   // Assets and the login surface are always public.
   if (PUBLIC_PATHS.has(pathname)) {
