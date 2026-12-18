@@ -1,7 +1,10 @@
 import { ubus, adguard } from "@/lib/router";
+import { getPlatform } from "@/lib/platform";
+import { UnifiLogsView } from "../unifi-views";
 import { LogsView } from "./logs-view";
 
 export default async function LogsPage() {
+  if ((await getPlatform()) === "unifi") return <UnifiLogsView />;
   const [querylog, processResult, conntrackResult, syslogResult] = await Promise.all([
     adguard("/control/querylog?limit=200"),
     ubus("luci", "getProcessList", {}).catch(() => null),

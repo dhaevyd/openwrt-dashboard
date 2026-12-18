@@ -385,6 +385,7 @@ export function FilesManager() {
             ))}
           </div>
         ) : (
+          <div className="overflow-x-auto">
           <table className="w-full text-sm table-fixed">
             <thead className="text-xs uppercase tracking-wider text-[var(--foreground-muted)]">
               <tr className="border-b border-[var(--border)]">
@@ -416,6 +417,7 @@ export function FilesManager() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 

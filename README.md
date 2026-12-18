@@ -1,24 +1,28 @@
-# Open-WRT Dashboard
+# D4rknetwork Router Dashboard
 
-A web dashboard for OpenWrt routers, with AdGuard Home stats and a built-in
-WireGuard VPN manager (tunnels, providers, per-device policy routing). The
-dashboard ships its own router agent (`vpn-manager`) and deploys it to the
-router over SSH. There is no manual copy step.
+A web dashboard for **OpenWrt** and **UniFi OS** routers. On OpenWrt it includes
+AdGuard Home stats, router file management, and a built-in WireGuard + OpenVPN
+manager (`vpn-manager`, deployed automatically over SSH with per-device `pbr`
+policy routing). On UniFi OS it provides live control over devices, PoE ports,
+clients, WiFi, guest vouchers, networks, firewall, VPN, traffic routes, DPI, and
+events.
 
 ## Before you start
 
-This dashboard sits on top of a router you have already set up. Have all of this
-working first:
+This dashboard sits on top of a router you have already set up.
 
 **1. OpenWrt router**
 - OpenWrt running, with internet and LAN working.
-- **ARMv7** CPU. The bundled agent is built for `linux/arm` (armv7, musl) only.
-- **SSH enabled.** The dashboard uses it to deploy and manage the VPN agent.
-- **Web interface reachable** at the address you will put in `ROUTER_URL`. The
-  dashboard logs in through the router's `/ubus` JSON-RPC endpoint with
-  `ROUTER_USER` / `ROUTER_PASS`.
-- **WireGuard and `pbr`** installed (tunnels and per-device routing).
-- **TCP port `8787`** reachable from the dashboard host (the VPN agent API).
+- **ARMv7 or ARM64** CPU (`ROUTER_ARCH=armv7` default, or `ROUTER_ARCH=arm64`).
+- **SSH enabled.** Used to deploy/manage `vpn-manager` and browse router files.
+- **Web interface reachable** at `ROUTER_URL` (`/ubus` JSON-RPC with `ROUTER_USER` / `ROUTER_PASS`).
+- **VPN packages (`wireguard-tools`, `openvpn-openssl`, `pbr`)** are installed automatically by the agent on deploy.
+- **TCP port `8787`** reachable from the dashboard host (restrict to LAN/dashboard IP in OpenWrt firewall).
+
+**1b. Or UniFi OS console**
+- UniFi OS console reachable at `ROUTER_URL` (e.g. `https://192.168.1.1`).
+- **`UNIFI_API_KEY`** from UniFi Network → Settings → Control Plane → Integrations (enables devices, PoE power-cycle, clients, WiFi, guest vouchers, networks, firewall, VPN).
+- Optional **`UNIFI_USER` / `UNIFI_PASS`** (local UniFi admin) for DPI traffic stats, Events/Alarms, RF scan, and Traffic Routes.
 
 **2. Persistent storage on the router**
 - A drive or partition that is **mounted at boot** (USB drive, extroot and so on).
@@ -47,8 +51,8 @@ mkdir OpenWRT-Dashboard && cd OpenWRT-Dashboard
 # 1. Create the compose file (copy it from the section below)
 nano compose.yaml
 
-# 2. Generate secrets (see below), then create .env (copy it from the section below)
-nano .env
+# 2. Generate secrets (see below), then create .env and lock permissions
+nano .env && chmod 600 .env
 
 # 3. Start
 docker compose up -d
@@ -107,10 +111,14 @@ ROUTER_USER=root
 ROUTER_PASS=
 # ROUTER_SSH_PORT=22
 
-# ── UniFi only (read-only) ──────────────────────────────
-# Point ROUTER_URL at the console, then uncomment both.
+# ── UniFi OS (full live control) ────────────────────────
+# Point ROUTER_URL at https://<unifi-ip>. Platform auto-detects, or set ROUTER_TYPE=unifi.
 # ROUTER_TYPE=unifi
-# UNIFI_API_KEY=
+# UNIFI_API_KEY=            # Integration API key (devices, PoE, clients, WiFi, vouchers, firewall, VPN)
+# UNIFI_USER=               # Optional local admin (DPI, Events/Alarms, RF scan, Traffic Routes)
+# UNIFI_PASS=
+# UNIFI_SITE=default
+# UNIFI_VERIFY_TLS=false
 
 # ── AdGuard Home ────────────────────────────────────────
 # Leave ADGUARD_URL unset if AdGuard runs on the router at port 8080.
@@ -123,14 +131,18 @@ ROUTER_PASS=
 DASHBOARD_AUTH=true
 DASHBOARD_USER=admin
 DASHBOARD_PASS=
-# Signs session cookies. Generate with: openssl rand -hex 32
+# Signs session cookies (32+ chars, required in production). Generate with: openssl rand -hex 32
 AUTH_SECRET=
+# Set both to true if serving behind an HTTPS reverse proxy:
+# DASHBOARD_COOKIE_SECURE=true
+# TRUST_PROXY=true
 
-# ── VPN manager ─────────────────────────────────────────
+# ── VPN manager (OpenWrt) ───────────────────────────────
 # Must match the token on the router agent. Generate with: openssl rand -hex 32
 VPN_API_TOKEN=
 # Directory on your router's mounted storage. Keep this set permanently.
 VPN_DATA_DIR=/mnt/CHANGE-ME/vpn-data
+# ROUTER_ARCH=armv7         # armv7 (default) or arm64
 
 # Optional
 # VPN_API_URL=              # only if the agent is not at ROUTER_URL's host, port 8787
@@ -151,8 +163,15 @@ treat it as a variable.
 | `ADGUARD_URL` | no | AdGuard Home address. Defaults to the router's host on port `8080`. |
 | `ADGUARD_USER` / `ADGUARD_PASS` | no | AdGuard Home login, if it has one. |
 | `DASHBOARD_AUTH` | no | Set to `false` to turn off login completely. Defaults to `true`. |
-| `DASHBOARD_USER` / `DASHBOARD_PASS` | recommended | Login credentials. If either is empty, the first boot creates **`admin` / `admin`**. |
-| `AUTH_SECRET` | recommended | Signs session cookies. If unset, falls back to `VPN_API_TOKEN`, then to a **public default**. |
+| `DASHBOARD_USER` / `DASHBOARD_PASS` | yes (prod) | Login credentials. Required in production (dev defaults to `admin` / `admin`). |
+| `AUTH_SECRET` | yes (prod) | Signs session cookies (min 32 chars). Falls back to `VPN_API_TOKEN`; fails closed in production if both are unset. |
+| `DASHBOARD_COOKIE_SECURE` | no | Set `true` when serving over HTTPS so session cookies include the `Secure` flag. |
+| `TRUST_PROXY` | no | Set `true` only behind a trusted reverse proxy so login rate-limiting uses `X-Forwarded-For`. |
+| `ROUTER_TYPE` | no | `openwrt` or `unifi`. Auto-detected from `ROUTER_URL` when unset. |
+| `ROUTER_ARCH` | no | OpenWrt CPU architecture for bundled agent: `armv7` (default) or `arm64`. |
+| `UNIFI_API_KEY` | yes (UniFi) | Official UniFi Network Integration API v1 key. |
+| `UNIFI_USER` / `UNIFI_PASS` | no | Local UniFi admin credentials for DPI, Events/Alarms, RF scan, and Traffic Routes. |
+| `UNIFI_SITE` / `UNIFI_VERIFY_TLS` | no | UniFi site name (default `default`) and TLS cert check (`false` for self-signed). |
 | `VPN_API_TOKEN` | yes, for VPN | Bearer token for the router agent. Without it the VPN page shows no providers or tunnels. |
 | `VPN_DATA_DIR` | yes, for custom storage | Where the agent keeps VPN data on the router. Used at first setup **and by Clean reset**. Defaults to `/mnt/wrt-storage/vpn-data` if unset. |
 | `VPN_API_URL` | no | Override the agent address. Default is `ROUTER_URL`'s host on port `8787`. |

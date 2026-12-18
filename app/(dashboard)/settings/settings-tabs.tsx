@@ -34,7 +34,7 @@ export function SettingsTabs({
       <div
         role="tablist"
         aria-label="Settings sections"
-        className="flex items-center gap-1 p-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] w-fit max-w-full overflow-x-auto"
+        className="flex items-center gap-1 p-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] w-full sm:w-fit max-w-full overflow-x-auto"
       >
         {tabs.map(({ id, label, count, icon: Icon }) => {
           const active = tab === id;

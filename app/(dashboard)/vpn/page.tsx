@@ -6,6 +6,7 @@ import { VpnRefresh } from "./vpn-refresh";
 import { VpnAgentControls } from "./vpn-agent-controls";
 import { authEnabled } from "@/lib/auth";
 import { vpnDaemonGet } from "@/lib/vpn-cache";
+import { UnifiVpnView } from "../unifi-views";
 
 // Never prerender: router/agent data must be fetched at request time.
 export const dynamic = "force-dynamic";
@@ -32,7 +33,7 @@ const SUPPORTED_PROTOCOLS: { name: string; className: string }[] = [
 ];
 
 export default async function VpnPage() {
-  if ((await getPlatform()) === "unifi") return <p className="text-sm text-[var(--foreground-muted)]">VPN management is not available on UniFi yet.</p>;
+  if ((await getPlatform()) === "unifi") return <UnifiVpnView />;
 
   const [statusRes, profilesRes, connsRes, policiesRes, devicesRes, providersRes] = await Promise.all([
     vpnDaemonGet<DaemonStatus>("status", {}),

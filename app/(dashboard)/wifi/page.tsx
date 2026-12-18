@@ -37,6 +37,22 @@ function fmtBytes(bytes: number | undefined): string {
   return `${(bytes / 1024 ** 4).toFixed(2)} TB`;
 }
 
+function ExperienceBadge({ signal, noise }: { signal: number; noise: number }) {
+  const snr = signal - (noise || -95);
+  const score = Math.max(20, Math.min(100, Math.round((snr / 40) * 100)));
+  const cls =
+    score >= 85
+      ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+      : score >= 65
+        ? "bg-amber-500/15 text-amber-400 border-amber-500/30"
+        : "bg-red-500/15 text-red-400 border-red-500/30";
+  return (
+    <span className={`inline-flex items-center px-1.5 py-0.5 rounded-md border text-[11px] font-mono font-medium ${cls}`}>
+      {score}%
+    </span>
+  );
+}
+
 export default async function WifiPage() {
   if ((await getPlatform()) === "unifi") return <UnifiWifiView />;
 
@@ -136,8 +152,9 @@ export default async function WifiPage() {
                       </div>
                       <StationActions mac={s.mac} device={dev} />
                     </div>
-                    <div className="flex items-center gap-4 flex-wrap">
+                    <div className="flex items-center gap-3 flex-wrap">
                       <SignalBars signal={s.signal} />
+                      <ExperienceBadge signal={s.signal} noise={s.noise} />
                       <span className="text-xs text-[var(--foreground-muted)]">{s.noise} dBm noise</span>
                     </div>
                     <div className="grid grid-cols-2 gap-x-4 gap-y-1">
@@ -164,6 +181,7 @@ export default async function WifiPage() {
                     <tr className="border-b border-[var(--border)]">
                       <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4">MAC</th>
                       <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4">Signal</th>
+                      <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4">Experience</th>
                       <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4">Noise</th>
                       <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4">TX Rate</th>
                       <th className="text-left text-xs text-[var(--foreground-muted)] pb-2 pr-4">RX Rate</th>
@@ -186,6 +204,7 @@ export default async function WifiPage() {
                           <span className="font-mono text-xs text-blue-300">{s.mac}</span>
                         </td>
                         <td className="py-2 pr-4"><SignalBars signal={s.signal} /></td>
+                        <td className="py-2 pr-4"><ExperienceBadge signal={s.signal} noise={s.noise} /></td>
                         <td className="py-2 pr-4 text-xs">{s.noise} dBm</td>
                         <td className="py-2 pr-4 text-xs">{s.tx?.rate ? `${(s.tx.rate / 1000).toFixed(0)} Mbps` : "—"}</td>
                         <td className="py-2 pr-4 text-xs">{s.rx?.rate ? `${(s.rx.rate / 1000).toFixed(0)} Mbps` : "—"}</td>

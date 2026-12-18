@@ -109,10 +109,13 @@ select:not(.appearance-none) {
   transition: filter 0.2s;
 }
 
-/* Mobile: keep every page inside the viewport (no horizontal page scroll) */
-html, body { overflow-x: hidden; max-width: 100%; }
+/* Mobile: keep every page inside the viewport (no horizontal page scroll or double-tap zoom) */
+html, body { overflow-x: hidden; max-width: 100%; touch-action: manipulation; }
 
 @media (max-width: 640px) {
+  /* Prevent iOS Safari auto-zoom when tapping inputs/selects */
+  input, select, textarea { font-size: 16px !important; }
+
   /* Tables wrap their content instead of forcing horizontal scroll */
   table { table-layout: auto !important; }
   table th, table td { overflow-wrap: anywhere; word-break: break-word; }

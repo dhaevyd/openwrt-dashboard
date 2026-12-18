@@ -1,7 +1,10 @@
 import { ubus } from "@/lib/router";
+import { getPlatform } from "@/lib/platform";
+import { UnifiFirewallView } from "../unifi-views";
 import { FirewallClient } from "./firewall-client";
 
 export default async function FirewallPage() {
+  if ((await getPlatform()) === "unifi") return <UnifiFirewallView />;
   const [zonesResult, rulesResult] = await Promise.all([
     ubus("uci", "get", { config: "firewall", type: "zone" }).catch(() => null),
     ubus("uci", "get", { config: "firewall", type: "rule" }).catch(() => null),

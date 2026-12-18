@@ -403,7 +403,7 @@ function ClientInspector({
         role="dialog"
         aria-modal="true"
         aria-label={`Inspect ${client.hostname}`}
-        className="w-full max-w-sm h-full bg-[var(--surface)] border-l border-[var(--border)] shadow-2xl flex flex-col"
+        className="w-full max-w-[92vw] sm:max-w-sm h-full bg-[var(--surface)] border-l border-[var(--border)] shadow-2xl flex flex-col pb-[env(safe-area-inset-bottom)]"
       >
         <div className="flex items-start justify-between gap-3 px-5 py-5 border-b border-[var(--border)]">
           <div className="flex items-center gap-3 min-w-0">

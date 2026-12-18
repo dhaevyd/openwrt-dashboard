@@ -4,3 +4,5 @@ node_modules/
 data/
 dash_data/
 .claude/worktrees/
+tsconfig.tsbuildinfo
+.claude/

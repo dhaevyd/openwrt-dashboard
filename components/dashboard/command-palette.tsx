@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   LayoutDashboard, Users, Network, Shield, ShieldAlert, Wifi,
-  Settings, Activity, TerminalSquare, HardDrive, FolderOpen, Container, Lock, Search,
+  Settings, Activity, TerminalSquare, HardDrive, FolderOpen, Container, Lock, Search, X,
 } from "lucide-react";
 import { useEscape } from "@/lib/use-escape";
 
@@ -29,6 +29,32 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [idx, setIdx] = useState(0);
+  const [vp, setVp] = useState<{ top: number; height: number } | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setVp(null);
+      return;
+    }
+    const prevBody = document.body.style.overflow;
+    const prevHtml = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+
+    const syncVp = () => {
+      const vv = window.visualViewport;
+      if (vv) setVp({ top: vv.offsetTop, height: vv.height });
+    };
+    syncVp();
+    window.visualViewport?.addEventListener("resize", syncVp);
+    window.visualViewport?.addEventListener("scroll", syncVp);
+    return () => {
+      document.body.style.overflow = prevBody;
+      document.documentElement.style.overflow = prevHtml;
+      window.visualViewport?.removeEventListener("resize", syncVp);
+      window.visualViewport?.removeEventListener("scroll", syncVp);
+    };
+  }, [open]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -74,16 +100,17 @@ export function CommandPalette() {
 
   return (
     <div
-      className="fixed inset-0 z-[75] flex items-start justify-center pt-[15vh] bg-black/60 backdrop-blur-sm p-4"
+      style={vp ? { top: `${vp.top}px`, height: `${vp.height}px` } : undefined}
+      className="fixed inset-x-0 top-0 h-[100dvh] z-[75] flex items-start justify-center pt-3 sm:pt-[14vh] bg-black/60 backdrop-blur-sm p-3 sm:p-4"
       onClick={(e) => e.target === e.currentTarget && setOpen(false)}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Quick navigation"
-        className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl overflow-hidden"
+        className="w-full max-w-md max-h-full flex flex-col rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl overflow-hidden"
       >
-        <div className="flex items-center gap-2.5 px-4 py-3 border-b border-[var(--border)]">
+        <div className="flex items-center gap-2 px-3.5 py-3 border-b border-[var(--border)] shrink-0">
           <Search className="w-4 h-4 text-[var(--foreground-muted)] shrink-0" />
           <input
             type="text"
@@ -105,15 +132,23 @@ export function CommandPalette() {
                 go(matches[idx].href);
               }
             }}
-            placeholder="Jump to page… (e.g. vpn, firewall, ping)"
-            className="w-full bg-transparent text-sm focus:outline-none text-[var(--foreground)] placeholder:text-[var(--foreground-muted)]"
+            placeholder="Jump to page…"
+            className="min-w-0 flex-1 bg-transparent text-sm focus:outline-none text-[var(--foreground)] placeholder:text-[var(--foreground-muted)]"
           />
-          <kbd className="text-[10px] px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--foreground-muted)] font-mono">
+          <kbd className="hidden sm:inline-block text-[10px] px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--foreground-muted)] font-mono shrink-0">
             ESC
           </kbd>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label="Close search"
+            className="sm:hidden p-1 rounded-lg text-[var(--foreground-muted)] hover:text-[var(--foreground)] shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
-        <div className="max-h-72 overflow-y-auto p-1.5">
+        <div className="flex-1 min-h-0 max-h-72 overflow-y-auto overscroll-contain p-1.5">
           {matches.length === 0 ? (
             <div className="px-3 py-6 text-center text-xs text-[var(--foreground-muted)]">
               No matching pages

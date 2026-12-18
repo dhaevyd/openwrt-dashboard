@@ -252,31 +252,47 @@ function DeviceChips({
 function ToggleBtn({
   profileId,
   up,
-  busy,
+  pendingAction,
   onToggle,
 }: {
   profileId: string;
   up: boolean;
-  busy: string | null;
+  pendingAction: "connecting" | "disconnecting" | null;
   onToggle: (profileId: string, up: boolean) => void;
 }) {
+  const isBusy = pendingAction !== null;
+  const label =
+    pendingAction === "connecting"
+      ? "Connecting…"
+      : pendingAction === "disconnecting"
+        ? "Disconnecting…"
+        : up
+          ? "Connected"
+          : "Connect";
+
   return (
     <button
       type="button"
       onClick={() => onToggle(profileId, up)}
-      disabled={busy === profileId}
+      disabled={isBusy}
       title={up ? "Disconnect tunnel" : "Connect tunnel"}
       className={[
-        "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all disabled:opacity-40",
-        up
-          ? "bg-indigo-500/20 border-indigo-500/50 text-indigo-300 hover:bg-red-500/15 hover:border-red-500/40 hover:text-red-400"
-          : "bg-white/5 border-[var(--border)] text-[var(--foreground-muted)] hover:border-green-500/40 hover:text-green-400",
+        "inline-flex items-center justify-center gap-1.5 min-w-[118px] px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap disabled:opacity-60",
+        isBusy
+          ? "bg-indigo-500/15 border-indigo-500/40 text-indigo-300"
+          : up
+            ? "bg-indigo-500/20 border-indigo-500/50 text-indigo-300 hover:bg-red-500/15 hover:border-red-500/40 hover:text-red-400"
+            : "bg-white/5 border-[var(--border)] text-[var(--foreground-muted)] hover:border-green-500/40 hover:text-green-400",
       ].join(" ")}
     >
-      {busy === profileId
-        ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-        : up ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
-      <span>{busy === profileId ? (up ? "Disconnecting…" : "Connecting…") : up ? "Connected" : "Connect"}</span>
+      {isBusy ? (
+        <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+      ) : up ? (
+        <ToggleRight className="w-4 h-4 shrink-0" />
+      ) : (
+        <ToggleLeft className="w-4 h-4 shrink-0" />
+      )}
+      <span>{label}</span>
     </button>
   );
 }
@@ -314,6 +330,7 @@ export function VpnManager({
   const [devices, setDevices] = useState(initialDevices);
   const [error, setError] = useState(initialError ?? "");
   const [busy, setBusy] = useState<string | null>(null);
+  const [pendingToggle, setPendingToggle] = useState<Record<string, "connecting" | "disconnecting">>({});
 
   const [showImport, setShowImport] = useState(false);
   const [importForm, setImportForm] = useState({ name: "", config: "", provider: "", username: "", password: "" });
@@ -540,12 +557,23 @@ export function VpnManager({
 
   // ── tunnel management ─────────────────────────────────────────────────────
 
-  const disconnectTunnel = (id: string) => withBusy(id, async () => {
-    await api(`profiles/${id}/disconnect`, { method: "POST" });
-    if (rollback?.profileId === id) setRollback(null);
-    await loadAll();
-    router.refresh();
-  });
+  const disconnectTunnel = async (id: string) => {
+    setPendingToggle((p) => ({ ...p, [id]: "disconnecting" }));
+    try {
+      await withBusy(id, async () => {
+        await api(`profiles/${id}/disconnect`, { method: "POST" });
+        if (rollback?.profileId === id) setRollback(null);
+        await loadAll();
+        router.refresh();
+      });
+    } finally {
+      setPendingToggle((p) => {
+        const next = { ...p };
+        delete next[id];
+        return next;
+      });
+    }
+  };
 
   const removeTunnel = async (id: string, name: string, iface: string) => {
     if (!(await askConfirm({
@@ -576,16 +604,27 @@ export function VpnManager({
     });
   };
 
-  const toggleTunnel = (id: string, currentlyUp: boolean) => withBusy(id, async () => {
-    if (currentlyUp) {
-      await api(`profiles/${id}/disconnect`, { method: "POST" });
-      if (rollback?.profileId === id) setRollback(null);
-    } else {
-      await api(`profiles/${id}/connect`, { method: "POST" });
+  const toggleTunnel = async (id: string, currentlyUp: boolean) => {
+    setPendingToggle((p) => ({ ...p, [id]: currentlyUp ? "disconnecting" : "connecting" }));
+    try {
+      await withBusy(id, async () => {
+        if (currentlyUp) {
+          await api(`profiles/${id}/disconnect`, { method: "POST" });
+          if (rollback?.profileId === id) setRollback(null);
+        } else {
+          await api(`profiles/${id}/connect`, { method: "POST" });
+        }
+        await loadAll();
+        router.refresh();
+      });
+    } finally {
+      setPendingToggle((p) => {
+        const next = { ...p };
+        delete next[id];
+        return next;
+      });
     }
-    await loadAll();
-    router.refresh();
-  });
+  };
 
   function openImport() {
     setError("");
@@ -833,7 +872,7 @@ export function VpnManager({
                 <AddDeviceSelect availableDevices={availableDevices} profileId={p.id} busy={busy} onSelect={(mac, pid) => void runPreflight(mac, pid)} />
               </div>
               <div className="flex items-center gap-2">
-                <ToggleBtn profileId={p.id} up={up} busy={busy} onToggle={(pid, isConn) => void toggleTunnel(pid, isConn)} />
+                <ToggleBtn profileId={p.id} up={up} pendingAction={pendingToggle[p.id] ?? null} onToggle={(pid, isConn) => void toggleTunnel(pid, isConn)} />
               </div>
             </Card>
           );
@@ -892,7 +931,7 @@ export function VpnManager({
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <div className="flex flex-nowrap items-center gap-2">
-                      <ToggleBtn profileId={p.id} up={up} busy={busy} onToggle={(pid, isConn) => void toggleTunnel(pid, isConn)} />
+                      <ToggleBtn profileId={p.id} up={up} pendingAction={pendingToggle[p.id] ?? null} onToggle={(pid, isConn) => void toggleTunnel(pid, isConn)} />
                       <button onClick={() => openEdit(p)} disabled={!!busy} className="text-[var(--foreground-muted)] hover:text-indigo-400 transition-colors disabled:opacity-40" title="Edit tunnel">
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
