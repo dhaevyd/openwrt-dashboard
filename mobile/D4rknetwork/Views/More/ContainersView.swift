@@ -88,6 +88,8 @@ private struct ContainerDetailSheet: View {
     let container: ContainerItem
     @State private var detail: ContainerLogsResponse?
     @State private var isLoading = true
+    @State private var busy = false
+    @State private var feedback: String?
 
     var body: some View {
         NavigationStack {
@@ -95,6 +97,37 @@ private struct ContainerDetailSheet: View {
                 D4rkTheme.background.ignoresSafeArea()
                 ScrollView {
                     VStack(spacing: 14) {
+                        if let feedback {
+                            Text(feedback)
+                                .font(.caption)
+                                .foregroundStyle(D4rkTheme.accentSoft)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .d4rkCard(padding: 12)
+                        }
+
+                        // Lifecycle controls matching web dashboard
+                        HStack(spacing: 8) {
+                            lifecycleButton("Start", icon: "play.fill", color: D4rkTheme.success) {
+                                await runAction("container_start")
+                            }
+                            lifecycleButton("Restart", icon: "arrow.clockwise", color: D4rkTheme.cyan) {
+                                await runAction("container_restart")
+                            }
+                            lifecycleButton("Stop", icon: "stop.fill", color: D4rkTheme.warning) {
+                                await runAction("container_stop")
+                            }
+                            if container.state.lowercased() == "frozen" {
+                                lifecycleButton("Thaw", icon: "sun.max.fill", color: D4rkTheme.accentSoft) {
+                                    await runAction("container_unfreeze")
+                                }
+                            } else {
+                                lifecycleButton("Freeze", icon: "snowflake", color: D4rkTheme.accentSoft) {
+                                    await runAction("container_freeze")
+                                }
+                            }
+                        }
+                        .disabled(busy)
+
                         if let info = detail?.info {
                             VStack(alignment: .leading, spacing: 8) {
                                 infoRow("State", info.state ?? container.state)
@@ -149,6 +182,35 @@ private struct ContainerDetailSheet: View {
             Text(label).font(.caption).foregroundStyle(D4rkTheme.muted)
             Spacer()
             Text(value).font(.caption.monospaced()).foregroundStyle(D4rkTheme.foreground)
+        }
+    }
+
+    private func lifecycleButton(_ title: String, icon: String, color: Color, action: @escaping () async -> Void) -> some View {
+        Button {
+            Task { await action() }
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.caption.weight(.semibold))
+                Text(title).font(.caption2.weight(.semibold))
+            }
+            .foregroundStyle(color)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(color.opacity(0.14))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(color.opacity(0.3), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    private func runAction(_ action: String) async {
+        busy = true
+        defer { busy = false }
+        do {
+            try await appState.api.routerAction(action: action, params: ["name": container.name])
+            feedback = "Sent \(action.replacingOccurrences(of: "container_", with: "")) to \(container.name)."
+            detail = try? await appState.api.containerLogs(name: container.name)
+        } catch {
+            feedback = error.localizedDescription
         }
     }
 }

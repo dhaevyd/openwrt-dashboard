@@ -67,6 +67,13 @@ struct MoreHubView: View {
                             hubRow("Router Files", subtitle: "Browse drives & unlock protected paths", icon: "folder.fill", color: D4rkTheme.accentSoft)
                         }
                         .listRowBackground(D4rkTheme.surface)
+
+                        NavigationLink {
+                            SystemSettingsView()
+                        } label: {
+                            hubRow("System Settings", subtitle: "Services, dashboard name & paired devices", icon: "gearshape.fill", color: D4rkTheme.cyan)
+                        }
+                        .listRowBackground(D4rkTheme.surface)
                     }
 
                     // SECURITY & APP LOCK
@@ -120,6 +127,7 @@ struct MoreHubView: View {
                 .refreshable { await loadAlerts() }
             }
             .navigationTitle("More")
+            .navigationBarTitleDisplayMode(.inline)
             .task { await loadAlerts() }
             .alert("Reboot Router?", isPresented: $showRebootPrompt) {
                 SecureField("Dashboard password", text: $rebootPassword)

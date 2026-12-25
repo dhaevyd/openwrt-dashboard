@@ -59,6 +59,20 @@ struct ClientsView: View {
                                     .listRowBackground(D4rkTheme.surface)
                             }
 
+                            if filtered.isEmpty && !isLoading {
+                                VStack(spacing: 6) {
+                                    Image(systemName: "desktopcomputer")
+                                        .font(.title3)
+                                        .foregroundStyle(D4rkTheme.muted)
+                                    Text(clients.isEmpty ? "No clients reported by router" : "No matching clients")
+                                        .font(.subheadline)
+                                        .foregroundStyle(D4rkTheme.muted)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 28)
+                                .listRowBackground(Color.clear)
+                            }
+
                             ForEach(filtered) { client in
                                 Button {
                                     selectedClient = client
@@ -74,6 +88,7 @@ struct ClientsView: View {
                 }
             }
             .navigationTitle("Clients (\(filtered.count))")
+            .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, prompt: "Filter hostname, IP, MAC, or band")
             .task { await load() }
             .sheet(item: $selectedClient) { client in
@@ -132,7 +147,11 @@ struct ClientsView: View {
         do {
             async let clReq = appState.api.clients()
             async let ovReq = appState.api.overview()
-            let (clRes, ovRes) = try await (clReq, try? ovReq)
+            let (clRes, ovRes) = try await (try? clReq, try? ovReq)
+
+            if clRes == nil && ovRes == nil {
+                throw APIError.serverError(0, "Unable to load clients from router.")
+            }
 
             var wifiByMac: [String: OverviewResponse.WifiClientAssoc] = [:]
             for wc in ovRes?.wifiClients ?? [] {
@@ -140,11 +159,12 @@ struct ClientsView: View {
             }
             let overrides = ovRes?.clientOverrides ?? [:]
 
-            clients = clRes.clients.map { c in
+            var merged: [String: EnrichedClient] = [:]
+            for c in clRes?.clients ?? [] {
                 let key = c.mac.lowercased()
                 let wc = wifiByMac[key]
                 let ovName = overrides[key]?.hostname
-                return EnrichedClient(
+                let entry = EnrichedClient(
                     mac: c.mac,
                     ip: c.ip,
                     hostname: ovName ?? c.hostname,
@@ -156,8 +176,34 @@ struct ClientsView: View {
                     txRateKbps: wc?.txRate,
                     expires: c.expires
                 )
+                merged[key.isEmpty ? c.ip : key] = entry
             }
-            .sorted { $0.hostname.localizedCaseInsensitiveCompare($1.hostname) == .orderedAscending }
+
+            // Fall back to / enrich with host hints from /api/overview (covers static/non-DHCP clients)
+            for (mac, hint) in ovRes?.hints ?? [:] {
+                let key = mac.lowercased()
+                if merged[key] == nil {
+                    let wc = wifiByMac[key]
+                    let ovName = overrides[key]?.hostname
+                    let ip = hint.ipaddrs?.first ?? ""
+                    merged[key] = EnrichedClient(
+                        mac: key,
+                        ip: ip,
+                        hostname: ovName ?? hint.name ?? (ip.isEmpty ? key.uppercased() : ip),
+                        wifi: wc != nil,
+                        band: wc?.band,
+                        radioDev: wc?.dev,
+                        signal: wc?.signal,
+                        rxRateKbps: wc?.rxRate,
+                        txRateKbps: wc?.txRate,
+                        expires: nil
+                    )
+                }
+            }
+
+            clients = merged.values.sorted {
+                $0.hostname.localizedCaseInsensitiveCompare($1.hostname) == .orderedAscending
+            }
         } catch APIError.unauthorized {
             appState.unpair()
         } catch {
@@ -216,8 +262,34 @@ private struct ClientDetailSheet: View {
                                 .d4rkCard(padding: 12)
                         }
 
-                        if client.wifi, let dev = client.radioDev {
-                            VStack(spacing: 10) {
+                        VStack(spacing: 10) {
+                            if !client.mac.isEmpty {
+                                Button {
+                                    Task { await sendWOL() }
+                                } label: {
+                                    Label("Wake-on-LAN", systemImage: "bolt.horizontal.fill")
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 10)
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(D4rkTheme.cyan)
+                                .disabled(busy)
+
+                                if !client.ip.isEmpty {
+                                    Button {
+                                        Task { await saveStaticLease() }
+                                    } label: {
+                                        Label("Reserve Static DHCP Lease", systemImage: "pin.fill")
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 10)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .tint(D4rkTheme.accentSoft)
+                                    .disabled(busy)
+                                }
+                            }
+
+                            if client.wifi, let dev = client.radioDev {
                                 Button {
                                     Task { await performWifiAction("wifi_kick", dev: dev) }
                                 } label: {
@@ -286,6 +358,33 @@ private struct ClientDetailSheet: View {
         do {
             try await appState.api.routerAction(action: action, params: ["mac": client.mac, "device": dev])
             feedback = action == "wifi_ban" ? "Client kicked & banned for 60s." : "Client disconnected."
+            onActionComplete()
+        } catch {
+            feedback = error.localizedDescription
+        }
+    }
+
+    private func sendWOL() async {
+        busy = true
+        defer { busy = false }
+        do {
+            try await appState.api.routerAction(action: "wol_send", params: ["mac": client.mac])
+            feedback = "Magic packet sent to \(client.mac.uppercased())."
+        } catch {
+            feedback = error.localizedDescription
+        }
+    }
+
+    private func saveStaticLease() async {
+        busy = true
+        defer { busy = false }
+        do {
+            try await appState.api.routerAction(action: "client_save", params: [
+                "name": client.hostname.isEmpty ? "client" : client.hostname,
+                "ip": client.ip,
+                "mac": client.mac,
+            ])
+            feedback = "Static lease reserved for \(client.ip)."
             onActionComplete()
         } catch {
             feedback = error.localizedDescription

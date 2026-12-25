@@ -6,12 +6,14 @@ struct OverviewView: View {
 
     @State private var overview: OverviewResponse?
     @State private var bandwidth: [BandwidthSample] = []
+    @State private var latencyHistory: [(ts: Double, ms: Double)] = []
     @State private var pingTargets: [PingTarget] = []
     @State private var isp: ISPInfo?
     @State private var range: BandwidthRange = .live
     @State private var heroSlide = 0
     @State private var isLoading = true
     @State private var errorMessage: String?
+    @State private var useDiagPingFallback = false
 
     var body: some View {
         NavigationStack {
@@ -53,15 +55,7 @@ struct OverviewView: View {
                 }
             }
             .navigationTitle(appState.bootstrap?.serverName ?? appState.credentials?.serverName ?? "Overview")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        Task { await loadAll() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                }
-            }
+            .navigationBarTitleDisplayMode(.inline)
             .task {
                 await loadAll()
             }
@@ -98,14 +92,64 @@ struct OverviewView: View {
     }
 
     private func pollBandwidthAndPing() async {
-        if let pingRes = try? await appState.api.pingTargets() {
+        if !useDiagPingFallback, let pingRes = try? await appState.api.pingTargets() {
             pingTargets = pingRes.targets
+        } else {
+            useDiagPingFallback = true
+            let targets: [(name: String, host: String)] = [
+                ("Cloudflare", "1.1.1.1"),
+                ("Google", "8.8.8.8"),
+                ("Quad9", "9.9.9.9"),
+            ]
+            var results: [PingTarget] = []
+            await withTaskGroup(of: PingTarget.self) { group in
+                for t in targets {
+                    group.addTask {
+                        let diag = try? await appState.api.runDiagnostic(tool: "ping", target: t.host)
+                        let ms = diag.flatMap { Self.parseAvgPingMs(from: $0.output) }
+                        return PingTarget(name: t.name, host: t.host, ms: ms, ok: ms != nil)
+                    }
+                }
+                for await item in group {
+                    results.append(item)
+                }
+            }
+            let order = ["Cloudflare": 0, "Google": 1, "Quad9": 2]
+            pingTargets = results.sorted { (order[$0.name] ?? 9) < (order[$1.name] ?? 9) }
         }
+
         let validMs = pingTargets.compactMap { $0.ok ? $0.ms : nil }
         let avgLat = validMs.isEmpty ? nil : validMs.reduce(0, +) / Double(validMs.count)
+        if let avgLat {
+            latencyHistory.append((ts: Date().timeIntervalSince1970, ms: avgLat))
+            if latencyHistory.count > 40 {
+                latencyHistory.removeFirst(latencyHistory.count - 40)
+            }
+        }
         if let bw = try? await appState.api.bandwidth(device: "br-lan", range: range, latencyMs: avgLat) {
             bandwidth = bw.samples
         }
+    }
+
+    private static func parseAvgPingMs(from output: String) -> Double? {
+        // Matches BusyBox ("round-trip min/avg/max = 1.2/3.4/5.6 ms") and iputils ("rtt min/avg/max/mdev = ...")
+        for line in output.split(separator: "\n") {
+            let s = String(line)
+            guard (s.contains("min/avg/max") || s.contains("round-trip")),
+                  let eqIdx = s.firstIndex(of: "=") else { continue }
+            let rhs = s[s.index(after: eqIdx)...].trimmingCharacters(in: .whitespaces)
+            let slashParts = rhs.split(separator: "/")
+            if slashParts.count >= 2 {
+                let avgStr = slashParts[1].split(separator: " ").first.map(String.init) ?? String(slashParts[1])
+                if let val = Double(avgStr) { return val }
+            }
+        }
+        // Fallback: parse first "time=XX.X ms"
+        if let range = output.range(of: #"time=([0-9]+(?:\.[0-9]+)?)"#, options: .regularExpression) {
+            let match = output[range].replacingOccurrences(of: "time=", with: "")
+            return Double(match)
+        }
+        return nil
     }
 
     // MARK: - Swipeable 3-Slide Hero Telemetry Carousel (inspired by MobileHeroCarousel)
@@ -230,17 +274,29 @@ struct OverviewView: View {
     }
 
     private var latencySlide: some View {
-        let series = bandwidth.compactMap { s -> (ts: Double, ms: Double)? in
+        let serverSeries = bandwidth.compactMap { s -> (ts: Double, ms: Double)? in
             guard let ms = s.latencyMs else { return nil }
             return (s.ts, ms)
         }
+        let series = serverSeries.count >= 2 ? serverSeries : latencyHistory
 
         return VStack(alignment: .leading, spacing: 8) {
             if series.count < 2 {
-                Text("Collecting latency history...")
-                    .font(.caption)
-                    .foregroundStyle(D4rkTheme.muted)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 4) {
+                    if let latest = latencyHistory.last?.ms {
+                        Text(String(format: "%.1f ms", latest))
+                            .font(.title2.weight(.bold).monospacedDigit())
+                            .foregroundStyle(D4rkTheme.warning)
+                        Text("Measuring next sample...")
+                            .font(.caption2)
+                            .foregroundStyle(D4rkTheme.muted)
+                    } else {
+                        Text("Collecting latency history...")
+                            .font(.caption)
+                            .foregroundStyle(D4rkTheme.muted)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Chart {
                     ForEach(series, id: \.ts) { pt in
@@ -503,7 +559,7 @@ struct OverviewView: View {
     private func wifiCard(_ radios: [OverviewResponse.WifiRadio], clientCount: Int) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Wi-Fi Radios")
+                Label("Wi-Fi Radios", systemImage: "wifi")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(D4rkTheme.foreground)
                 Spacer()
@@ -512,7 +568,13 @@ struct OverviewView: View {
                     .foregroundStyle(D4rkTheme.muted)
             }
             ForEach(radios) { radio in
-                HStack {
+                HStack(spacing: 10) {
+                    Image(systemName: "wifi")
+                        .font(.subheadline)
+                        .foregroundStyle(D4rkTheme.cyan)
+                        .frame(width: 28, height: 28)
+                        .background(D4rkTheme.cyan.opacity(0.14))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(radio.ssid ?? radio.dev ?? "SSID")
                             .font(.subheadline.weight(.medium))

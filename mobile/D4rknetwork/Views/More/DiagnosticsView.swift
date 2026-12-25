@@ -138,6 +138,12 @@ struct DiagnosticsView: View {
                 }
                 .padding(16)
             }
+            .refreshable {
+                errorMessage = nil
+                if !target.trimmingCharacters(in: .whitespaces).isEmpty {
+                    await runTool()
+                }
+            }
         }
         .navigationTitle("Diagnostics")
         .navigationBarTitleDisplayMode(.inline)

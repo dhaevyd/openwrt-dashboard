@@ -73,6 +73,7 @@ struct NetworkHubView: View {
                 }
             }
             .navigationTitle("Network")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if section == .firewall {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -346,7 +347,7 @@ struct NetworkHubView: View {
             ZStack {
                 D4rkTheme.background.ignoresSafeArea()
                 Form {
-                    Section("Rule Details") {
+                    SwiftUI.Section("Rule Details") {
                         TextField("Name (e.g. WireGuard)", text: $pfName)
                         Picker("Protocol", selection: $pfProto) {
                             Text("TCP").tag("tcp")
@@ -357,7 +358,7 @@ struct NetworkHubView: View {
                         TextField("Destination LAN IP", text: $pfDestIP).keyboardType(.numbersAndPunctuation)
                         TextField("Destination Port", text: $pfDestPort).keyboardType(.numberPad)
                     }
-                    Section {
+                    SwiftUI.Section {
                         Button("Create Port Forward") {
                             showAddForward = false
                             Task {

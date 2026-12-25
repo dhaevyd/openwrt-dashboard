@@ -36,6 +36,7 @@ struct ShieldView: View {
                 }
             }
             .navigationTitle("Shield")
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 }

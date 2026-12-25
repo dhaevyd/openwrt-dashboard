@@ -54,9 +54,12 @@ actor APIClient {
         glyphSecret: String? = nil,
         code: String? = nil
     ) async throws -> PairedCredentials {
-        let base = serverURL
+        var base = serverURL
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if !base.isEmpty && !base.contains("://") {
+            base = "http://\(base)"
+        }
         guard let url = URL(string: "\(base)/api/mobile/pair/claim") else {
             throw APIError.invalidURL
         }
@@ -353,6 +356,24 @@ actor APIClient {
     func markNotificationsRead() async throws {
         struct Body: Encodable { let action: String }
         let _: EmptyOK = try await request("POST", path: "/api/notifications", body: Body(action: "mark_read"))
+    }
+
+    // MARK: - Settings & Paired Devices
+
+    func updateDashboardName(_ name: String) async throws {
+        struct Body: Encodable { let name: String }
+        let _: EmptyOK = try await request("POST", path: "/api/settings", body: Body(name: name))
+    }
+
+    func mobileDevices() async throws -> [PairedDeviceInfo] {
+        struct DevicesResp: Decodable { let devices: [PairedDeviceInfo] }
+        let res: DevicesResp = try await request("GET", path: "/api/mobile/devices")
+        return res.devices
+    }
+
+    func revokeMobileDevice(id: String) async throws {
+        let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? id
+        _ = try await rawRequest("DELETE", path: "/api/mobile/devices?id=\(encoded)", body: nil)
     }
 
     // MARK: - Core Transport + Auto Refresh

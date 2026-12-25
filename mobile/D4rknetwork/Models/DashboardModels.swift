@@ -247,6 +247,37 @@ struct RouterClient: Codable, Sendable, Identifiable {
     let hostname: String
     let expires: Int?
     let wifi: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case mac, ip, hostname, expires, wifi
+    }
+
+    init(mac: String, ip: String, hostname: String, expires: Int?, wifi: Bool) {
+        self.mac = mac
+        self.ip = ip
+        self.hostname = hostname
+        self.expires = expires
+        self.wifi = wifi
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mac = (try? c.decode(String.self, forKey: .mac)) ?? ""
+        ip = (try? c.decode(String.self, forKey: .ip)) ?? ""
+        hostname = (try? c.decode(String.self, forKey: .hostname)) ?? ""
+        wifi = (try? c.decode(Bool.self, forKey: .wifi)) ?? false
+
+        if let intVal = try? c.decode(Int.self, forKey: .expires) {
+            expires = intVal
+        } else if let dblVal = try? c.decode(Double.self, forKey: .expires) {
+            expires = Int(dblVal)
+        } else if let strVal = try? c.decode(String.self, forKey: .expires), let parsed = Int(strVal) {
+            expires = parsed
+        } else {
+            // Tolerate `expires: false` returned for static/infinite OpenWrt leases
+            expires = nil
+        }
+    }
 }
 
 /// Merged view of DHCP client + Wi-Fi radio telemetry + display overrides.
