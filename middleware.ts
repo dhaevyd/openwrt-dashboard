@@ -1,10 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth-edge";
+import { SESSION_COOKIE, verifyMobileBearerToken, verifySessionToken } from "@/lib/auth-edge";
 
 const IS_PROD = process.env.NODE_ENV === "production";
 
 // Reachable without a session.
-const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/auth/logout", "/icon.svg", "/icon.png", "/apple-icon.png", "/favicon.ico"]);
+const PUBLIC_PATHS = new Set([
+  "/login",
+  "/api/auth/login",
+  "/api/auth/logout",
+  "/api/mobile/pair/claim",
+  "/api/mobile/refresh",
+  "/icon.svg",
+  "/icon.png",
+  "/apple-icon.png",
+  "/favicon.ico",
+]);
 
 function logRequest(method: string, path: string, status: number, ms: number) {
   const fields = { method, path, status, ms };
@@ -50,8 +60,12 @@ export async function middleware(req: NextRequest) {
   }
 
   const authDisabled = (process.env.DASHBOARD_AUTH ?? "true").toLowerCase() === "false";
-  const session = authDisabled ? null : await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
-  if (!authDisabled && !session) {
+  const cookieSession = authDisabled ? null : await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
+  const mobileSession =
+    !authDisabled && !cookieSession && isApi
+      ? await verifyMobileBearerToken(req.headers.get("authorization"))
+      : null;
+  if (!authDisabled && !cookieSession && !mobileSession) {
     if (isApi) {
       logRequest(req.method, pathname, 401, Date.now() - t0);
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -64,6 +78,9 @@ export async function middleware(req: NextRequest) {
   }
 
   const res = NextResponse.next();
+  if (mobileSession) {
+    res.headers.set("x-mobile-device-id", mobileSession.d);
+  }
   if (isApi) {
     res.headers.set("x-request-start", String(t0));
     queueMicrotask(() => {

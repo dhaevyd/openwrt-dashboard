@@ -1,22 +1,26 @@
 "use client";
 
 import { useState } from "react";
-import { Settings, Shield, Layers, Package } from "lucide-react";
+import { Settings, Shield, Layers, Package, Smartphone } from "lucide-react";
 
-type TabId = "general" | "security" | "services" | "packages";
+type TabId = "general" | "security" | "mobile" | "services" | "packages";
 
 export function SettingsTabs({
   serviceCount,
   packageCount,
+  mobileDeviceCount = 0,
   general,
   security,
+  mobile,
   services,
   packages,
 }: {
   serviceCount: number;
   packageCount: number;
+  mobileDeviceCount?: number;
   general: React.ReactNode;
   security: React.ReactNode;
+  mobile: React.ReactNode;
   services: React.ReactNode;
   packages: React.ReactNode;
 }) {
@@ -25,6 +29,7 @@ export function SettingsTabs({
   const tabs: { id: TabId; label: string; count?: number; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: "general", label: "General", icon: Settings },
     { id: "security", label: "Security", icon: Shield },
+    { id: "mobile", label: "Mobile App", count: mobileDeviceCount > 0 ? mobileDeviceCount : undefined, icon: Smartphone },
     { id: "services", label: "Services", count: serviceCount, icon: Layers },
     ...(packageCount > 0 ? [{ id: "packages" as TabId, label: "Packages", count: packageCount, icon: Package }] : []),
   ];
@@ -69,6 +74,7 @@ export function SettingsTabs({
 
       {tab === "general" && <div className="space-y-4">{general}</div>}
       {tab === "security" && <div className="space-y-4">{security}</div>}
+      {tab === "mobile" && <div className="space-y-4">{mobile}</div>}
       {tab === "services" && <div className="space-y-4">{services}</div>}
       {tab === "packages" && <div className="space-y-4">{packages}</div>}
     </div>

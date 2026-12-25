@@ -16,22 +16,21 @@ function hexToBytes(hex: string): Uint8Array<ArrayBuffer> | null {
   return out;
 }
 
-function decodePayload(payload: string): { u?: string; exp?: number } | null {
+function decodePayload(payload: string): { u?: string; exp?: number; d?: string; typ?: string } | null {
   try {
     const b64 = payload.replace(/-/g, "+").replace(/_/g, "/");
     const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
     const json = atob(padded);
-    return JSON.parse(json) as { u?: string; exp?: number };
+    return JSON.parse(json) as { u?: string; exp?: number; d?: string; typ?: string };
   } catch {
     return null;
   }
 }
 
-export async function verifySessionToken(token: string | undefined | null): Promise<{ u: string } | null> {
-  if (!token) return null;
-  const [payload, sig] = token.split(".");
-  if (!payload || !sig) return null;
-
+async function verifySignedPayload(
+  payload: string,
+  sig: string,
+): Promise<{ u?: string; exp?: number; d?: string; typ?: string } | null> {
   const sigBytes = hexToBytes(sig);
   if (!sigBytes) return null;
 
@@ -52,8 +51,32 @@ export async function verifySessionToken(token: string | undefined | null): Prom
     return null;
   }
 
-  const data = decodePayload(payload);
+  return decodePayload(payload);
+}
+
+export async function verifySessionToken(token: string | undefined | null): Promise<{ u: string } | null> {
+  if (!token) return null;
+  const [payload, sig] = token.split(".");
+  if (!payload || !sig) return null;
+
+  const data = await verifySignedPayload(payload, sig);
   if (!data || typeof data.exp !== "number" || data.exp < Date.now() / 1000) return null;
   if (typeof data.u !== "string" || !data.u) return null;
   return { u: data.u };
+}
+
+/** Verify a mobile Authorization Bearer token (`d4m.<payload>.<hmac>`). */
+export async function verifyMobileBearerToken(
+  authHeader: string | undefined | null,
+): Promise<{ u: string; d: string } | null> {
+  if (!authHeader) return null;
+  const match = /^Bearer\s+d4m\.([A-Za-z0-9_-]+)\.([0-9a-fA-F]+)$/.exec(authHeader.trim());
+  if (!match) return null;
+
+  const data = await verifySignedPayload(match[1], match[2]);
+  if (!data || data.typ !== "mobile") return null;
+  if (typeof data.exp !== "number" || data.exp < Date.now() / 1000) return null;
+  if (typeof data.u !== "string" || !data.u) return null;
+  if (typeof data.d !== "string" || !data.d) return null;
+  return { u: data.u, d: data.d };
 }

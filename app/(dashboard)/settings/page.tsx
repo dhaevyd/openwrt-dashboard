@@ -10,8 +10,10 @@ import { TimezonePicker } from "./timezone-picker";
 import { PackageList } from "./package-list";
 import { DashboardNameForm } from "./dashboard-name-form";
 import { DashboardCredentialsForm } from "./dashboard-credentials-form";
+import { MobilePairingPanel } from "./mobile-pairing-card";
 import { SettingsTabs } from "./settings-tabs";
 import { authEnabled, getAuthUser, usesEnvCredentials } from "@/lib/auth";
+import { listMobileDevices } from "@/lib/mobile-auth";
 
 type ProcdServices = Record<string, { instances?: Record<string, { running?: boolean }> }>;
 
@@ -21,7 +23,8 @@ export default async function SettingsPage() {
   const showAuthSettings = authEnabled();
   const envManagedAuth = usesEnvCredentials();
   const sshHost = routerHost() || "<router-ip>";
-  const [board, services, timezones, currentTzResult, packageResult, procdRaw] = await Promise.all([
+  const [pairedDevices, board, services, timezones, currentTzResult, packageResult, procdRaw] = await Promise.all([
+    listMobileDevices().catch(() => []),
     ubus("system", "board").catch(() => null),
     ubus("rc", "list", {}).catch(() => null),
     ubus("luci", "getTimezones", {}).catch(() => null),
@@ -201,6 +204,8 @@ export default async function SettingsPage() {
     </div>
   );
 
+  const mobileTab = <MobilePairingPanel initialDevices={pairedDevices} />;
+
   const servicesTab = (
     <Card>
       <CardHeader>
@@ -236,8 +241,10 @@ export default async function SettingsPage() {
       <SettingsTabs
         serviceCount={serviceList.length}
         packageCount={packageCount}
+        mobileDeviceCount={pairedDevices.length}
         general={generalTab}
         security={securityTab}
+        mobile={mobileTab}
         services={servicesTab}
         packages={packagesTab}
       />
